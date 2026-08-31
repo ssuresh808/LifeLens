@@ -1,4 +1,4 @@
-# Prompt Engineering
+# LifeLens
 
 **Meet Berry: a pocket helper for any life task. Cook from what's in your fridge, scan what you can't figure out, ask anything.**
 
