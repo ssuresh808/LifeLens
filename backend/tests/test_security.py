@@ -149,3 +149,31 @@ def test_cors_allows_configured_origin():
         },
     )
     assert r.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+
+def test_cors_refuses_an_origin_that_is_not_listed():
+    """A site that is not on the list gets no CORS grant, so a browser blocks it."""
+    r = client.options(
+        "/scan",
+        headers={
+            "Origin": "https://not-lifelens.example",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert "access-control-allow-origin" not in r.headers
+
+
+@pytest.mark.parametrize(
+    ("raw", "allowed"),
+    [
+        ("https://lifelens-two.vercel.app", ["https://lifelens-two.vercel.app"]),
+        ("https://a.example, https://b.example ,", ["https://a.example", "https://b.example"]),
+        ("*", []),
+        ("https://a.example,*", ["https://a.example"]),
+        ("", []),
+    ],
+)
+def test_cors_origins_are_an_exact_list_and_never_a_wildcard(raw, allowed):
+    """LIFELENS_CORS_ORIGINS=* must not open the API to every website."""
+    assert main._cors_origins(raw) == allowed

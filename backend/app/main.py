@@ -41,11 +41,22 @@ BURST_WINDOW = int(os.getenv("LIFELENS_BURST_WINDOW", "60"))        # per minute
 # ceiling, so cap total upstream calls per UTC day across all callers.
 DAILY_BUDGET = int(os.getenv("LIFELENS_DAILY_BUDGET", "1000"))
 
+
+def _cors_origins(raw: str) -> list[str]:
+    """The exact origins a browser may call the API from. A wildcard is never
+    honoured: the frontend reaches the API through same-origin rewrites, so
+    nothing legitimate needs one."""
+    origins = [origin.strip() for origin in raw.split(",")]
+    if "*" in origins:
+        logger.warning("Ignoring '*' in LIFELENS_CORS_ORIGINS; list exact origins instead.")
+    return [origin for origin in origins if origin and origin != "*"]
+
+
 app = FastAPI(title="LifeLens API", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("LIFELENS_CORS_ORIGINS", "http://localhost:5173").split(","),
+    allow_origins=_cors_origins(os.getenv("LIFELENS_CORS_ORIGINS", "http://localhost:5173")),
     allow_methods=["POST", "GET"],
     allow_headers=["Content-Type"],  # the only header the client sends
 )

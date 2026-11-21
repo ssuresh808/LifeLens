@@ -73,6 +73,11 @@ visitors see a clear notice instead of failed requests.
 - HTTPS is terminated by the hosting platforms (Render for the API, Vercel for the
   frontend). The browser only ever talks to one origin; Vercel rewrites `/scan`,
   `/chat`, and `/health` to the API server-side.
+- **CORS** admits only the exact origins listed in `LIFELENS_CORS_ORIGINS`
+  (by default just the local dev server). A `*` in that list is ignored and
+  logged, so a careless setting cannot open the API to every website. The app
+  itself never depends on CORS, because it reaches the API through the
+  same-origin rewrites above.
 - The **API** sends `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`,
   `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a restrictive
   `Permissions-Policy`, and `Content-Security-Policy: default-src 'none'` on every
