@@ -19,7 +19,7 @@ Most AI demos are chat windows. Real life isn't text; it's the physical stuff in
 - **Agentic web search:** toggle the globe and the model researches uncertain or time-sensitive subjects on the live web, returning cited sources in the same structured schema
 - **Schema-enforced structured output:** the model is contracted to a strict JSON shape, validated server-side with Pydantic before anything reaches a phone
 - **Security-first API design:** the model key never ships to the client; the FastAPI proxy adds input validation, payload limits, per-IP rate limiting, and CORS controls
-- **Honest about its own availability:** the app asks the API how it is before the visitor does. A paused or suspended backend gets a clear "demo offline" screen instead of a failed request, a free-tier cold start gets a "waking the server" notice instead of a spinner that looks hung, and saved chats stay readable either way
+- **Honest about its own availability:** the app asks the API how it is before the visitor does. A paused or suspended backend gets a clear "demo offline" screen instead of a failed request, a free-tier cold start gets a "waking the server" notice instead of a spinner that looks hung, and saved chats, drafts, and a photo waiting to be scanned all survive either way
 - **Truly cross-platform:** one PWA codebase that installs on iOS, Android, Mac, and Windows; camera capture on phones, drag-and-drop and clipboard paste (Ctrl/Cmd+V) for screenshots on laptops, with a two-column layout on wide screens
 - **Tested and CI-gated:** pytest suite covering schema contracts, prompt construction, and endpoint guards, plus a dependency-free frontend suite for the API client and the status logic, all run on every push
 
@@ -54,13 +54,15 @@ export ANTHROPIC_API_KEY=sk-ant-...   # get one at console.anthropic.com
 uvicorn app.main:app --reload          # http://localhost:8000
 ```
 
-**Frontend** (Node 18+):
+**Frontend** (Node 20+):
 
 ```bash
 cd frontend
 npm install
 npm run dev                            # http://localhost:5173 (proxies /scan + /chat to :8000)
 ```
+
+Start the backend first. Without it the frontend shows a "waking the server" banner while it waits, then the offline screen.
 
 Open it on your phone via your machine's LAN IP to use the real camera, then point it at the nearest confusing thing.
 
