@@ -1,10 +1,11 @@
-import { afterEach, test } from "node:test";
+import { afterEach, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { scanImage, sendChat } from "../src/api.js";
-import { HEALTHY, json } from "./helpers.js";
+import { STALE_AFTER_MS, apiStatus } from "../src/status.js";
+import { HEALTHY, json, suspendedPage } from "./helpers.js";
 
 const realFetch = globalThis.fetch;
-afterEach(() => { globalThis.fetch = realFetch; });
+afterEach(() => { mock.timers.reset(); globalThis.fetch = realFetch; });
 
 /** Stand in for the backend: one handler per path, every request recorded. */
 function serve(routes) {
@@ -19,6 +20,18 @@ function serve(routes) {
 }
 
 const posted = (calls, path) => calls.filter((c) => c.url === path && c.method === "POST");
+
+const A_SCAN = { mode: "auto", mediaType: "image/jpeg", base64: "QUJD" };
+const A_CHAT = { tab: "ask", webSearch: false, messages: [{ role: "user", text: "hi" }] };
+
+/** Let the background status check a failed request sets off run to its end. */
+const settle = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
+
+// The app shares one status tracker, so every test starts from a healthy API.
+beforeEach(async () => {
+  serve({});
+  assert.equal(await apiStatus.check(), "ready");
+});
 
 test("scanImage posts the scan contract to /scan and returns the parsed result", async () => {
   const result = { category: "Bill", title: "Water bill", confidence: "high", summary: "Due Friday." };
@@ -149,4 +162,70 @@ test("an error with no readable body names what failed and the status", async ()
     sendChat({ tab: "ask", webSearch: false, messages: [{ role: "user", text: "hi" }] }),
     { message: "Chat failed (500)" },
   );
+});
+
+test("a dropped connection is reported in plain words, not as a raw fetch error", async () => {
+  serve({ "/scan": () => { throw new TypeError("Failed to fetch"); } });
+
+  await assert.rejects(scanImage(A_SCAN), (err) => {
+    assert.match(err.message, /connection/i);
+    assert.doesNotMatch(err.message, /failed to fetch/i);
+    return true;
+  });
+});
+
+test("a request that hits a suspended API takes the app offline", async () => {
+  serve({ "/chat": suspendedPage, "/health": suspendedPage });
+
+  await assert.rejects(sendChat(A_CHAT), { message: "Chat failed (503)" });
+  await settle();
+
+  assert.equal(apiStatus.get(), "offline");
+});
+
+test("a dropped connection sends the app to check on the API", async () => {
+  const calls = serve({ "/scan": () => { throw new TypeError("Failed to fetch"); } });
+
+  await assert.rejects(scanImage(A_SCAN));
+  await settle();
+
+  assert.deepEqual(calls.map((c) => c.url), ["/scan", "/health"]);
+});
+
+test("a rejection the API chose to send does not set off a status check", async () => {
+  const calls = serve({ "/scan": () => json({ detail: "Rate limit reached. Please slow down." }, 429) });
+
+  await assert.rejects(scanImage(A_SCAN));
+  await settle();
+
+  assert.deepEqual(calls.map((c) => c.url), ["/scan"]);
+  assert.equal(apiStatus.get(), "ready");
+});
+
+test("after a long idle, the next request also checks on the API", async () => {
+  mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 10, 20, 15, 0, 0) });
+  serve({});
+  await apiStatus.check();
+  mock.timers.tick(STALE_AFTER_MS);
+  const calls = serve({ "/chat": () => json({ message: "Morning!" }) });
+
+  await sendChat(A_CHAT);
+  await settle();
+
+  assert.deepEqual(calls.map((c) => c.url).sort(), ["/chat", "/health"]);
+});
+
+test("each working request counts as contact, so steady use never re-checks", async () => {
+  mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 10, 20, 15, 0, 0) });
+  serve({});
+  await apiStatus.check();
+  const calls = serve({ "/chat": () => json({ message: "Hi!" }) });
+
+  mock.timers.tick(STALE_AFTER_MS - 1);
+  await sendChat(A_CHAT);
+  mock.timers.tick(STALE_AFTER_MS - 1);
+  await sendChat(A_CHAT);
+  await settle();
+
+  assert.deepEqual(calls.map((c) => c.url), ["/chat", "/chat"]);
 });

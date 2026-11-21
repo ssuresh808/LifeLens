@@ -1,21 +1,38 @@
 /** Client for the LifeLens backend. The Anthropic key never touches the phone. */
-export async function scanImage({ mode, mediaType, base64, note = "", webSearch = false }) {
-  const res = await fetch("/scan", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      mode,
-      media_type: mediaType,
-      image_base64: base64,
-      note,
-      web_search: webSearch,
-    }),
-  });
-  if (!res.ok) {
-    const detail = (await res.json().catch(() => ({}))).detail;
-    throw new Error(detail || `Scan failed (${res.status})`);
+import { apiStatus } from "./status.js";
+
+/** POST JSON to the backend, telling the status tracker how it went: a server
+ * error or a dropped connection may mean the API has been paused or suspended. */
+async function post(path, body, what) {
+  apiStatus.checkIfStale();
+  let res;
+  try {
+    res = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    apiStatus.noteFailure();
+    throw new Error("Couldn't reach LifeLens. Check your connection and try again.");
   }
+  if (!res.ok) {
+    if (res.status >= 500) apiStatus.noteFailure();
+    const detail = (await res.json().catch(() => ({}))).detail;
+    throw new Error(detail || `${what} failed (${res.status})`);
+  }
+  apiStatus.noteSuccess();
   return res.json();
+}
+
+export function scanImage({ mode, mediaType, base64, note = "", webSearch = false }) {
+  return post("/scan", {
+    mode,
+    media_type: mediaType,
+    image_base64: base64,
+    note,
+    web_search: webSearch,
+  }, "Scan");
 }
 
 /** Derive wire text from an assistant message's stored reply object.
@@ -58,14 +75,5 @@ export async function sendChat({ tab, webSearch, messages, context = "" }) {
   if (context && last?.role === "user") {
     last.text = last.text ? `${last.text}\n\n${context}` : context;
   }
-  const res = await fetch("/chat", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ tab, web_search: webSearch, messages: wire }),
-  });
-  if (!res.ok) {
-    const detail = (await res.json().catch(() => ({}))).detail;
-    throw new Error(detail || `Chat failed (${res.status})`);
-  }
-  return res.json();
+  return post("/chat", { tab, web_search: webSearch, messages: wire }, "Chat");
 }

@@ -1,7 +1,8 @@
 {
   "rewrites": [
     { "source": "/scan", "destination": "https://lifelens-3y5q.onrender.com/scan" },
-    { "source": "/chat", "destination": "https://lifelens-3y5q.onrender.com/chat" }
+    { "source": "/chat", "destination": "https://lifelens-3y5q.onrender.com/chat" },
+    { "source": "/health", "destination": "https://lifelens-3y5q.onrender.com/health" }
   ],
   "headers": [
     {
