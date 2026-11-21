@@ -1,4 +1,4 @@
-/** Berry, the LifeLens mascot. variant: day|night, mood: default|delighted|thinking. */
+/** Berry, the LifeLens mascot. variant: day|night, mood: default|delighted|thinking|asleep. */
 
 const C = {
   day:   { body: "#0EA5A0", rim: "none",    eye: "#0B5563", spark: "#E0FBF4",
@@ -16,7 +16,8 @@ export default function Berry({ variant = "day", mood = "default", size = 120 })
   const cls = mood === "thinking" ? "berry-think" : "";
   const rimW = c.rim === "none" ? 0 : 3;
   return (
-    <svg className={cls} width={size} height={size} viewBox="0 0 200 200" aria-label="Berry">
+    <svg className={cls} width={size} height={size} viewBox="0 0 200 200"
+      aria-label={mood === "asleep" ? "Berry, asleep" : "Berry"}>
       {variant === "night" && (
         <>
           <path d="M 34 52 l 3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3 z" fill="#5EEAD4" opacity=".8" />
@@ -33,6 +34,15 @@ export default function Berry({ variant = "day", mood = "default", size = 120 })
         <>
           <path d="M 74 100 Q 84 88 94 100" stroke={c.smile} strokeWidth="6" fill="none" strokeLinecap="round" />
           <path d="M 110 100 Q 120 88 130 100" stroke={c.smile} strokeWidth="6" fill="none" strokeLinecap="round" />
+        </>
+      ) : mood === "asleep" ? (
+        <>
+          <path d="M 74 97 Q 83 106 92 97" stroke={c.smile} strokeWidth="5" fill="none" strokeLinecap="round" />
+          <path d="M 110 97 Q 119 106 128 97" stroke={c.smile} strokeWidth="5" fill="none" strokeLinecap="round" />
+          <g className="berry-zz" stroke={c.smile} fill="none" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M 147 60 h 14 l -14 14 h 14" strokeWidth="4" />
+            <path d="M 168 42 h 9 l -9 9 h 9" strokeWidth="3" />
+          </g>
         </>
       ) : (
         <>

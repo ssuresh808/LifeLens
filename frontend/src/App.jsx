@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Berry from "./berry.jsx";
 import ChatView from "./components/ChatView.jsx";
 import ScanView from "./components/ScanView.jsx";
 import SettingsPanel from "./components/SettingsPanel.jsx";
+import { DemoNotice, WakingBanner } from "./components/StatusNotice.jsx";
 import { ChatList, HistoryDrawer } from "./components/ChatHistory.jsx";
+import { apiStatus, viewFor } from "./status.js";
 import { getSettings, newChat, saveSettings } from "./storage.js";
 
 const DESKTOP = "(min-width: 900px)";
@@ -34,6 +36,11 @@ export default function LifeLens() {
   const [showSettings, setShowSettings] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [systemDark, setSystemDark] = useState(() => window.matchMedia(DARK).matches);
+  const status = useSyncExternalStore(apiStatus.subscribe, apiStatus.get);
+
+  // Ask the API how it is before the visitor does. On a sleeping free-tier
+  // host this is also the wake-up call.
+  useEffect(() => { apiStatus.check(); }, []);
 
   useEffect(() => {
     const mq = window.matchMedia(DESKTOP);
@@ -67,13 +74,19 @@ export default function LifeLens() {
     if (tab === "scan") setTab("ask");
   };
 
+  // While the API is down the notice takes over, except that a saved chat
+  // already on screen stays readable.
+  const mode = viewFor(status, tab !== "scan" && chats[tab].messages.length > 0);
   const view =
-    tab === "scan" ? (
+    mode === "loading" ? null
+    : mode === "notice" ? (
+      <DemoNotice status={status} variant={variant} />
+    ) : tab === "scan" ? (
       <ScanView variant={variant} webDefault={settings.webSearchDefault} />
     ) : (
       <ChatView key={chats[tab].id} tab={tab} chat={chats[tab]} setChat={setChat}
         variant={variant} webDefault={settings.webSearchDefault}
-        tipsOnStart={settings.tipsOnStart} />
+        tipsOnStart={settings.tipsOnStart} apiDown={mode === "readonly" ? status : null} />
     );
 
   return (
@@ -98,8 +111,9 @@ export default function LifeLens() {
           <button className="hbtn" aria-label="Chat history" onClick={() => setShowHistory(true)}>🕘</button>
           <button className="hbtn" aria-label="Settings" onClick={() => setShowSettings((s) => !s)}>⚙️</button>
         </header>
-        <div className="greeting"><b>{greeting(tab)}</b></div>
-        <div className="view">{view}</div>
+        {(mode === "live" || mode === "readonly") && <div className="greeting"><b>{greeting(tab)}</b></div>}
+        {status === "waking" && <WakingBanner />}
+        <div className="view" aria-busy={mode === "loading"}>{view}</div>
         <nav className="tabbar">
           {tabOrder.map((t) => (
             <button key={t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>

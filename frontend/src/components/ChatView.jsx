@@ -4,6 +4,7 @@ import { downscale } from "../image.js";
 import { BerryAvatar } from "../berry.jsx";
 import { saveChat, titleFrom } from "../storage.js";
 import Message from "./Message.jsx";
+import { OfflineStrip } from "./StatusNotice.jsx";
 
 const OPENERS = {
   cook: "Hey, I'm Berry 🍳 What's in your kitchen? Type your ingredients or snap a photo of your fridge.",
@@ -24,7 +25,9 @@ const COOK_PREFS = {
   ],
 };
 
-export default function ChatView({ tab, chat, setChat, variant, webDefault, tipsOnStart = true }) {
+/** apiDown: "offline" | "unreachable" while the API can't take requests, else
+ * null. The conversation stays readable; everything that would send is off. */
+export default function ChatView({ tab, chat, setChat, variant, webDefault, tipsOnStart = true, apiDown = null }) {
   const [input, setInput] = useState("");
   const [image, setImage] = useState(null);
   const [web, setWeb] = useState(webDefault);
@@ -75,7 +78,7 @@ export default function ChatView({ tab, chat, setChat, variant, webDefault, tips
   const send = async (text) => {
     const body = (text ?? input).trim();
     const context = prefContext();
-    if ((!body && !image && !context) || busy) return;
+    if ((!body && !image && !context) || busy || apiDown) return;
     setError("");
     // Sending chips alone still shows something human in the transcript.
     const shown = body || (image ? "" : selectedPrefs().map((o) => o.label).join(" · "));
@@ -104,7 +107,7 @@ export default function ChatView({ tab, chat, setChat, variant, webDefault, tips
 
   // The failed user message is already in chat.messages; just re-ask Berry.
   const retry = async () => {
-    if (busy || chat.messages.length === 0) return;
+    if (busy || apiDown || chat.messages.length === 0) return;
     setError("");
     setBusy(true);
     try {
@@ -128,7 +131,7 @@ export default function ChatView({ tab, chat, setChat, variant, webDefault, tips
             <div className="bubble-bot">{OPENERS[tab]}</div>
           </div>
         )}
-        {tab === "cook" && (
+        {tab === "cook" && !apiDown && (
           <div className="chips">
             {Object.entries(COOK_PREFS).map(([group, opts]) =>
               opts.map((o) => (
@@ -155,27 +158,29 @@ export default function ChatView({ tab, chat, setChat, variant, webDefault, tips
             </div>
           </div>
         )}
-        {error && (
+        {error && !apiDown && (
           <div className="error">
             {error} <button className="chip" onClick={retry}>Retry</button>
           </div>
         )}
         <div ref={endRef} />
       </div>
-      <div className="inputbar">
-        <button className="ibtn" title="Attach a photo" onClick={() => fileRef.current?.click()}>📷</button>
-        {image && <img src={image.dataUrl} alt="" style={{ height: 34, borderRadius: 8 }} />}
-        <textarea
-          ref={taRef}
-          rows={1}
-          value={input}
-          placeholder={tab === "cook" ? "List ingredients or snap your fridge…" : "Ask Berry anything…"}
-          onChange={(e) => { setInput(e.target.value); autogrow(); }}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
-        />
-        <button className={`ibtn ${web ? "on" : ""}`} title="Search online" onClick={() => setWeb((w) => !w)}>🌐</button>
-        <button className="send" onClick={() => send()} disabled={busy}>➤</button>
-      </div>
+      {apiDown ? <OfflineStrip status={apiDown} /> : (
+        <div className="inputbar">
+          <button className="ibtn" title="Attach a photo" onClick={() => fileRef.current?.click()}>📷</button>
+          {image && <img src={image.dataUrl} alt="" style={{ height: 34, borderRadius: 8 }} />}
+          <textarea
+            ref={taRef}
+            rows={1}
+            value={input}
+            placeholder={tab === "cook" ? "List ingredients or snap your fridge…" : "Ask Berry anything…"}
+            onChange={(e) => { setInput(e.target.value); autogrow(); }}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
+          />
+          <button className={`ibtn ${web ? "on" : ""}`} title="Search online" onClick={() => setWeb((w) => !w)}>🌐</button>
+          <button className="send" onClick={() => send()} disabled={busy}>➤</button>
+        </div>
+      )}
       <input ref={fileRef} type="file" accept="image/*" capture="environment" style={{ display: "none" }}
         onChange={async (e) => { const f = e.target.files?.[0]; if (f) setImage(await downscale(f)); e.target.value = ""; }} />
     </>

@@ -134,6 +134,35 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--primary)
   background: none; border-radius: 11px; padding: 9px; font-size: 13px; font-weight: 700;
   margin-bottom: 10px; }
 
+/* Demo status: the offline notice, the cold-start banner, the read-only strip */
+.notice { margin: auto 0; background: var(--card); border-radius: 16px; box-shadow: var(--shadow);
+  padding: 30px 22px 22px; display: flex; flex-direction: column; align-items: center;
+  gap: 10px; text-align: center; }
+.notice h2 { margin: 6px 0 0; font-size: 20px; letter-spacing: -0.01em; }
+.notice p { margin: 0; max-width: 34ch; color: var(--muted); font-size: 14.5px; line-height: 1.5;
+  text-wrap: balance; }
+.notice-actions { display: flex; flex-direction: column; align-items: center; gap: 8px;
+  margin-top: 10px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; border-radius: 999px;
+  padding: 10px 22px; font-size: 14px; font-weight: 700; text-decoration: none;
+  border: 1.5px solid var(--bubble-me); }
+.btn.solid { background: var(--bubble-me); color: #fff; }
+.btn.line { background: none; color: var(--primary); border-color: var(--primary); }
+.btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.linkbtn { background: none; border: none; color: var(--muted); font-size: 13px;
+  text-decoration: underline; padding: 6px 10px; }
+.btn:disabled, .linkbtn:disabled, .offbar .chip:disabled { opacity: .6; cursor: default; }
+.wakebar { display: flex; align-items: center; gap: 10px; max-width: 632px;
+  width: calc(100% - 28px); margin: 12px auto 0; background: var(--src-bg);
+  border: 1px solid var(--src-border); border-radius: 12px; padding: 9px 12px;
+  font-size: 13.5px; line-height: 1.4; }
+.wakebar .dots { flex: 0 0 auto; }
+.offbar { display: flex; align-items: center; gap: 10px; background: var(--card);
+  border-radius: 16px; padding: 12px 14px; box-shadow: 0 2px 8px rgba(0,0,0,.09);
+  margin: 4px 0 14px; font-size: 13.5px; line-height: 1.4; color: var(--muted); }
+.offbar span { flex: 1; }
+.offbar .chip { flex: 0 0 auto; }
+
 .sidebar { display: none; }
 @media (min-width: 900px) {
   .app { flex-direction: row; }
@@ -161,6 +190,11 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--primary)
   85%, 100% { transform: translateY(0) rotate(360deg); }
 }
 .berry-think { animation: berryhop 1.9s ease-in-out infinite; }
+
+/* Asleep: the z's drift in and out */
+@keyframes snooze { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
+.berry-zz path { animation: snooze 3.2s ease-in-out infinite; }
+.berry-zz path:nth-child(2) { animation-delay: .8s; }
 
 /* Typing indicator: three bouncing dots */
 @keyframes dotbounce {
