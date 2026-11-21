@@ -58,6 +58,11 @@ it. This is a kill switch only; it does not stop direct traffic to the host if
 the host itself stays running, so for a hard stop also suspend the service in
 your platform dashboard.
 
+Either way the frontend can stay up. It reads `/health` on load and shows a
+"demo offline" screen when the API reports `"paused": true` or the host answers
+with an error page (a suspended Render service returns 503 for every path), so
+visitors see a clear notice instead of failed requests.
+
 > Scaling note: the limiter and budget are in-memory and per-process. That is
 > correct on a single instance (the current Render deployment). If you scale to
 > multiple instances, move this state to a shared store such as Redis so the
@@ -66,8 +71,8 @@ your platform dashboard.
 ## Transport and headers
 
 - HTTPS is terminated by the hosting platforms (Render for the API, Vercel for the
-  frontend). The browser only ever talks to one origin; Vercel rewrites `/scan`
-  and `/chat` to the API server-side.
+  frontend). The browser only ever talks to one origin; Vercel rewrites `/scan`,
+  `/chat`, and `/health` to the API server-side.
 - The **API** sends `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`,
   `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a restrictive
   `Permissions-Policy`, and `Content-Security-Policy: default-src 'none'` on every

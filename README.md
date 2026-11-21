@@ -2,9 +2,9 @@
 
 **Meet Berry: a pocket helper for any life task. Cook from what's in your fridge, scan what you can't figure out, ask anything.**
 
-**Live at:** https://lifelens-two.vercel.app
+**Demo:** https://lifelens-two.vercel.app is deployed, but its hosted API is switched off for now, so the app opens to a "demo offline" screen instead of live answers. To see it work, [run it locally](#run-it-locally) with your own API key.
 
-Try it now on any device: camera on iPhone/Android, drag-and-drop or paste (Cmd/Ctrl+V) on Mac/Windows. Installable as an app on all four platforms.
+When the API is on, it runs on any device: camera on iPhone/Android, drag-and-drop or paste (Cmd/Ctrl+V) on Mac/Windows. Installable as an app on all four platforms.
 
 Tell Berry the five ingredients in your kitchen and get a menu of real dishes from world cuisines, then a full recipe scaled to who's eating. Photograph a utility bill, a dishwasher flashing `E24`, a nutrition label, a form in another language. Or just ask: passport renewals, rent disputes, weird car noises. One app, three tabs (Cook, Scan, Ask), every answer structured into steps you can act on, powered by multimodal LLMs behind a hardened API.
 
@@ -19,8 +19,9 @@ Most AI demos are chat windows. Real life isn't text; it's the physical stuff in
 - **Agentic web search:** toggle the globe and the model researches uncertain or time-sensitive subjects on the live web, returning cited sources in the same structured schema
 - **Schema-enforced structured output:** the model is contracted to a strict JSON shape, validated server-side with Pydantic before anything reaches a phone
 - **Security-first API design:** the model key never ships to the client; the FastAPI proxy adds input validation, payload limits, per-IP rate limiting, and CORS controls
+- **Honest about its own availability:** the app asks the API how it is before the visitor does. A paused or suspended backend gets a clear "demo offline" screen instead of a failed request, a free-tier cold start gets a "waking the server" notice instead of a spinner that looks hung, and saved chats stay readable either way
 - **Truly cross-platform:** one PWA codebase that installs on iOS, Android, Mac, and Windows; camera capture on phones, drag-and-drop and clipboard paste (Ctrl/Cmd+V) for screenshots on laptops, with a two-column layout on wide screens
-- **Tested and CI-gated:** pytest suite covering schema contracts, prompt construction, and endpoint guards, run on every push
+- **Tested and CI-gated:** pytest suite covering schema contracts, prompt construction, and endpoint guards, plus a dependency-free frontend suite for the API client and the status logic, all run on every push
 
 ## How it works
 
@@ -67,6 +68,7 @@ Open it on your phone via your machine's LAN IP to use the real camera, then poi
 
 ```bash
 cd backend && python -m pytest
+cd frontend && npm test
 ```
 
 ## Project structure
@@ -74,11 +76,13 @@ cd backend && python -m pytest
 ```
 lifelens/
 ├── frontend/          # React 18 + Vite PWA, mobile-first
-│   └── src/
-│       ├── App.jsx    # Shell: tabs, theming, greeting, settings state
-│       ├── berry.jsx  # The mascot (day/night variants, moods)
-│       ├── api.js     # Typed client for the backend
-│       └── components/  # ChatView, ScanView, dish cards, settings, history
+│   ├── src/
+│   │   ├── App.jsx    # Shell: tabs, theming, greeting, settings state
+│   │   ├── berry.jsx  # The mascot (day/night variants, moods)
+│   │   ├── api.js     # Typed client for the backend
+│   │   ├── status.js  # Is the API awake, waking, or offline?
+│   │   └── components/  # ChatView, ScanView, dish cards, settings, history, status notices
+│   └── tests/         # API client, status tracker, and route checks (node --test)
 ├── backend/
 │   ├── app/
 │   │   ├── main.py    # FastAPI: /scan + /chat endpoints, rate limiting, validation
@@ -91,7 +95,7 @@ lifelens/
 
 ## Engineering decisions worth reading
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full write-up, including why the prompt contract lives server-side, how malformed model output is handled as a `502` rather than a crash, the rate limiter trade-offs, client-side image downscaling, and the roadmap (streaming responses, on-device caching, multi-image scans, conversation follow-ups).
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full write-up, including why the prompt contract lives server-side, how malformed model output is handled as a `502` rather than a crash, the rate limiter trade-offs, client-side image downscaling, how the app behaves when its own backend is paused or asleep, and the roadmap (streaming responses, on-device caching, multi-image scans, conversation follow-ups).
 
 ## Built in public
 

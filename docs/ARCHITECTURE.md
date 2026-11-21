@@ -30,6 +30,12 @@ Modern phone cameras produce 8-12 MB photos; vision APIs cap around 5 MB and cha
 
 When the user enables "Search online," the backend attaches the web_search tool to the model call and the system prompt instructs the model to search only when uncertain or when the answer needs current information - then to report the pages it used in a `sources` array that is part of the same response schema. The tool declaration lives server-side with the prompts, so search behavior can be tuned (or budgeted) without a client release, and the frontend renders sources with one small addition to the existing result card.
 
+## Decision 7: the app asks how the API is before the visitor does
+
+A demo on free hosting has two ordinary states that look like bugs: the API is switched off to stop spend, or its host is asleep and the first request takes half a minute. The frontend treats both as states to show, not errors to surface. On load it sends one `GET /health` through the same-origin rewrite and sorts the answer four ways: ready; waking, when the check is still unanswered after 1.5 seconds; offline, when the API reports `"paused": true` or the host answers with an error page; and unreachable, when nothing answers at all. Offline replaces the tabs with a notice, waking adds a banner above a still-usable app, and a saved conversation stays readable in every case.
+
+Two details carry the weight. First, only a 200 that matches the health contract counts as the API speaking: a suspended host answers 503 with an HTML page in milliseconds, and that is believed at once, while a slow failure is retried through a 90 second boot window, because a proxy can give up while the host is still starting. Second, the tracker keeps learning after load: a request that fails with a server error triggers a fresh check, and a request after a long idle is checked alongside, so a mid-session suspension or a second cold start is shown for what it is. The logic lives in one small module (`frontend/src/status.js`) with no React in it, which is what makes it testable with fake timers and a hand-answered fake backend.
+
 ## What I would build next
 
 Streaming responses so the summary renders before the steps finish generating; an optional follow-up turn ("ask about this result") that reuses the image and prior analysis as context; IndexedDB scan history so the PWA is useful offline; and image downscaling on-device before upload to cut latency and cost. Each of these is scoped so none would change the core contract.
