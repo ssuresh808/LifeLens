@@ -1,11 +1,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { scanImage, sendChat } from "../src/api.js";
-
-const HEALTHY = { status: "ok", model: "claude-sonnet-4-6", paused: false };
-
-const json = (body, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+import { HEALTHY, json } from "./helpers.js";
 
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
