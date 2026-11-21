@@ -1,14 +1,22 @@
 /** Can the backend take a request right now? One GET /health answers it. */
 
-export const WAKING_AFTER_MS = 1500; // a check still unanswered by now means the host is booting
-export const GIVE_UP_AFTER_MS = 90_000; // cold starts run 30 to 60 s; past this, stop waiting
-export const RETRY_DELAY_MS = 2000; // pause between questions while the host boots
+export const WAKING_AFTER_MS = 1500; // a question still unanswered by now means the host is booting
+export const GIVE_UP_AFTER_MS = 150_000; // a cold start can run a minute or two; the proxy in front gives up at two
+export const RETRY_DELAY_MS = 2000; // pause between questions while the host is not ready
 export const STALE_AFTER_MS = 10 * 60_000; // free hosts doze off after about 15 idle minutes
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Render answers every path of a suspended service with a 503, a short page,
+ * and this routing header. That is the host saying the API is switched off. */
+function isSuspension(res, text) {
+  return (res.headers.get("x-render-routing") || "").startsWith("suspend")
+    || (res.status === 503 && /suspended by its owner/i.test(text));
+}
+
 export function createApiStatus() {
   let phase = "checking"; // checking | waking | ready | offline | unreachable
+  let contacts = 0; // times the API has proved it is up
   let lastContactAt = 0;
   let running = null;
   const listeners = new Set();
@@ -21,19 +29,32 @@ export function createApiStatus() {
     return phase;
   };
 
-  /** One question to the API, abandoned after timeoutMs. Only a 200 carrying
-   * the health contract counts as the API speaking for itself. */
+  const contact = () => {
+    contacts += 1;
+    lastContactAt = Date.now();
+  };
+
+  /** One question to the API, abandoned after timeoutMs. The answer is the
+   * API's own word ("ready" or "paused"), the host's ("suspended"), some other
+   * response ("error"), or nothing at all ("silent"). */
   async function ask(timeoutMs) {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), timeoutMs);
     try {
-      const res = await fetch("/health", { cache: "no-store", signal: abort.signal });
-      if (!res.ok) return "offline";
-      const body = await res.json().catch(() => null);
-      if (body?.status !== "ok") return "offline";
+      const res = await fetch("/health", {
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+        signal: abort.signal,
+      });
+      const text = await res.text();
+      if (isSuspension(res, text)) return "suspended";
+      if (!res.ok) return "error";
+      let body = null;
+      try { body = JSON.parse(text); } catch { /* not the API talking */ }
+      if (body?.status !== "ok") return "error";
       return body.paused ? "paused" : "ready";
     } catch {
-      return "unreachable";
+      return "silent";
     } finally {
       clearTimeout(timer);
     }
@@ -41,26 +62,25 @@ export function createApiStatus() {
 
   async function run() {
     const startedAt = Date.now();
-    const waited = () => Date.now() - startedAt;
-    const slow = setTimeout(() => set("waking"), WAKING_AFTER_MS);
-    try {
-      for (;;) {
-        const answer = await ask(GIVE_UP_AFTER_MS - waited());
-        if (answer === "ready") {
-          lastContactAt = Date.now();
-          return set("ready");
-        }
-        if (answer === "paused") return set("offline");
-        // An error page or silence. Believe it when it comes back fast (a
-        // suspended host answers in milliseconds). A slow failure usually
-        // means a proxy gave up on a host that is still booting, so ask again
-        // for as long as there is room for a pause and a fair try.
-        const left = GIVE_UP_AFTER_MS - waited();
-        if (waited() < WAKING_AFTER_MS || left < 2 * RETRY_DELAY_MS) return set(answer);
-        await pause(RETRY_DELAY_MS);
-      }
-    } finally {
+    const left = () => GIVE_UP_AFTER_MS - (Date.now() - startedAt);
+    for (;;) {
+      const before = contacts;
+      // Connected but still waiting after a moment: the host is booting.
+      const slow = setTimeout(() => { if (contacts === before) set("waking"); }, WAKING_AFTER_MS);
+      const answer = await ask(left());
       clearTimeout(slow);
+      if (answer === "ready") contact();
+      // A request that worked while the question was out is fresher news.
+      if (contacts !== before) return set("ready");
+      if (answer === "paused" || answer === "suspended") return set("offline");
+      // Anything else may be a host that is still starting, or a connection
+      // that will come back, so keep asking for as long as there is room for
+      // a pause and a fair try.
+      const silent = answer === "silent";
+      if (left() < 2 * RETRY_DELAY_MS) return set(silent ? "unreachable" : "offline");
+      set(silent ? "unreachable" : "waking");
+      await pause(RETRY_DELAY_MS);
+      if (contacts !== before) return set("ready");
     }
   }
 
@@ -77,17 +97,19 @@ export function createApiStatus() {
       return () => listeners.delete(notify);
     },
     check,
-    /** Look again if the API has not been heard from in a while: it may have dozed off. */
-    checkIfStale() {
-      if (Date.now() - lastContactAt >= STALE_AFTER_MS) check();
+    /** Look again unless the API is known to be up and was heard from lately:
+     * a notice should not outlive its cause, and a quiet host may have dozed off. */
+    checkIfUnsure() {
+      if (phase !== "ready" || Date.now() - lastContactAt >= STALE_AFTER_MS) check();
     },
-    /** A request just worked, which is as good as a health check. */
+    /** A request just worked. Nothing proves the API is up better than that. */
     noteSuccess() {
-      lastContactAt = Date.now();
+      contact();
+      set("ready");
     },
     /** A request just failed, so find out whether the API is still there. */
     noteFailure() {
-      check();
+      return check();
     },
   };
 }

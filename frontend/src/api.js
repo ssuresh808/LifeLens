@@ -1,10 +1,31 @@
 /** Client for the LifeLens backend. The Anthropic key never touches the phone. */
-import { apiStatus } from "./status.js";
+import { WAKING_AFTER_MS, apiStatus } from "./status.js";
 
-/** POST JSON to the backend, telling the status tracker how it went: a server
- * error or a dropped connection may mean the API has been paused or suspended. */
-async function post(path, body, what) {
-  apiStatus.checkIfStale();
+// How long a failed request waits for the tracker to work out why: just past
+// the point where it would call the host "waking".
+export const VERDICT_WAIT_MS = WAKING_AFTER_MS + 500;
+
+const NO_CONNECTION = "Couldn't reach LifeLens. Check your connection and try again.";
+
+/** After a failure, give the tracker a moment to find out whether the API is
+ * down, so the visitor is told what is going on instead of a status code. */
+function verdict(status) {
+  let timer;
+  const patience = new Promise((resolve) => { timer = setTimeout(resolve, VERDICT_WAIT_MS); });
+  return Promise.race([status.noteFailure(), patience]).finally(() => clearTimeout(timer));
+}
+
+/** The server's own explanation, when it sent one a person can read. FastAPI
+ * sends a string for its own errors and a list for validation errors. */
+function reason(detail) {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail) && typeof detail[0]?.msg === "string") return detail[0].msg;
+  return "";
+}
+
+/** POST JSON to the backend and keep the status tracker posted on how it went. */
+async function post(status, path, body, what) {
+  status.checkIfUnsure();
   let res;
   try {
     res = await fetch(path, {
@@ -13,26 +34,37 @@ async function post(path, body, what) {
       body: JSON.stringify(body),
     });
   } catch {
-    apiStatus.noteFailure();
-    throw new Error("Couldn't reach LifeLens. Check your connection and try again.");
+    await verdict(status);
+    throw new Error(NO_CONNECTION);
   }
-  if (!res.ok) {
-    if (res.status >= 500) apiStatus.noteFailure();
-    const detail = (await res.json().catch(() => ({}))).detail;
-    throw new Error(detail || `${what} failed (${res.status})`);
+  const data = await res.json().catch(() => undefined);
+  if (res.ok && data !== undefined) {
+    status.noteSuccess();
+    return data;
   }
-  apiStatus.noteSuccess();
-  return res.json();
+  // A server error, or a 200 that is not JSON and so did not come from the
+  // API: it may be paused, suspended, or still booting.
+  const suspect = res.ok || res.status >= 500;
+  if (suspect) await verdict(status);
+  const said = reason(data?.detail);
+  if (said) throw new Error(said);
+  const phase = suspect ? status.get() : "ready";
+  // These can still be on screen after the app recovers, so they describe
+  // what happened to this request, not what the server is doing now.
+  if (phase === "offline") throw new Error("The live demo went offline before this could be answered.");
+  if (phase === "unreachable") throw new Error(NO_CONNECTION);
+  if (phase !== "ready") throw new Error("The server was still waking up. Give it a few seconds, then try again.");
+  throw new Error(res.ok ? `${what} came back unreadable. Try again in a moment.` : `${what} failed (${res.status})`);
 }
 
-export function scanImage({ mode, mediaType, base64, note = "", webSearch = false }) {
-  return post("/scan", {
+function scanBody({ mode, mediaType, base64, note = "", webSearch = false }) {
+  return {
     mode,
     media_type: mediaType,
     image_base64: base64,
     note,
     web_search: webSearch,
-  }, "Scan");
+  };
 }
 
 /** Derive wire text from an assistant message's stored reply object.
@@ -51,11 +83,11 @@ function assistantWireText(m) {
   return Object.keys(compact).length ? JSON.stringify(compact) : "...";
 }
 
-/** Send a Cook/Ask conversation turn. messages: [{role, text, image?}] where
+/** A Cook/Ask conversation turn. messages: [{role, text, image?}] where
  * image = {base64, mediaType}. Only the 2 most recent images are sent.
  * context: optional app-state note (e.g. tapped meal preferences) appended to
  * the outgoing copy of the latest user message, never stored or displayed. */
-export async function sendChat({ tab, webSearch, messages, context = "" }) {
+function chatBody({ tab, webSearch, messages, context = "" }) {
   // cap at 30, then drop any leading assistant turns so first role is always user
   let recent = messages.slice(-30);
   while (recent.length > 0 && recent[0].role === "assistant") recent = recent.slice(1);
@@ -75,5 +107,15 @@ export async function sendChat({ tab, webSearch, messages, context = "" }) {
   if (context && last?.role === "user") {
     last.text = last.text ? `${last.text}\n\n${context}` : context;
   }
-  return post("/chat", { tab, web_search: webSearch, messages: wire }, "Chat");
+  return { tab, web_search: webSearch, messages: wire };
 }
+
+/** The two calls the app makes, reporting to the given status tracker. */
+export function createClient(status) {
+  return {
+    scanImage: (scan) => post(status, "/scan", scanBody(scan), "Scan"),
+    sendChat: (turn) => post(status, "/chat", chatBody(turn), "Chat"),
+  };
+}
+
+export const { scanImage, sendChat } = createClient(apiStatus);
