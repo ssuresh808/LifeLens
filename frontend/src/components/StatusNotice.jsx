@@ -21,11 +21,15 @@ const COPY = {
   },
 };
 
+// The tracker may already be retrying quietly for a couple of minutes; the
+// button only needs to show that the press was heard.
+const BUSY_FOR_MS = 3000;
+
 function RetryButton({ className, children }) {
   const [busy, setBusy] = useState(false);
   const retry = async () => {
     setBusy(true);
-    await apiStatus.check();
+    await Promise.race([apiStatus.check(), new Promise((resolve) => setTimeout(resolve, BUSY_FOR_MS))]);
     setBusy(false);
   };
   return (
@@ -36,7 +40,7 @@ function RetryButton({ className, children }) {
 }
 
 /** Takes over the main view while the API is down. */
-export function DemoNotice({ status, variant }) {
+export function DemoNotice({ status, variant, hasSaved = false }) {
   const copy = COPY[status];
   const offline = status === "offline";
   return (
@@ -44,6 +48,7 @@ export function DemoNotice({ status, variant }) {
       <Berry variant={variant} mood={offline ? "asleep" : "default"} size={104} />
       <h2 id="notice-title">{copy.title}</h2>
       <p>{copy.body}</p>
+      {hasSaved && <p>Your saved chats are still here. Open one from the history to read it.</p>}
       <div className="notice-actions">
         {offline && DEMO_VIDEO_URL && (
           <a className="btn solid" href={DEMO_VIDEO_URL} target="_blank" rel="noreferrer">

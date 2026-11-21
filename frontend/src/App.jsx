@@ -6,7 +6,7 @@ import SettingsPanel from "./components/SettingsPanel.jsx";
 import { DemoNotice, WakingBanner } from "./components/StatusNotice.jsx";
 import { ChatList, HistoryDrawer } from "./components/ChatHistory.jsx";
 import { apiStatus, viewFor } from "./status.js";
-import { getSettings, newChat, saveSettings } from "./storage.js";
+import { getSettings, listChats, newChat, saveSettings } from "./storage.js";
 
 const DESKTOP = "(min-width: 900px)";
 const DARK = "(prefers-color-scheme: dark)";
@@ -38,9 +38,19 @@ export default function LifeLens() {
   const [systemDark, setSystemDark] = useState(() => window.matchMedia(DARK).matches);
   const status = useSyncExternalStore(apiStatus.subscribe, apiStatus.get);
 
-  // Ask the API how it is before the visitor does. On a sleeping free-tier
-  // host this is also the wake-up call.
-  useEffect(() => { apiStatus.check(); }, []);
+  // Ask the API how it is before the visitor does; on a sleeping free-tier
+  // host this is also the wake-up call. Ask again when they come back to the
+  // tab or regain a connection, so a notice never outlives its cause.
+  useEffect(() => {
+    apiStatus.check();
+    const look = () => { if (document.visibilityState === "visible") apiStatus.checkIfUnsure(); };
+    window.addEventListener("online", look);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      window.removeEventListener("online", look);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia(DESKTOP);
@@ -75,13 +85,11 @@ export default function LifeLens() {
   };
 
   // While the API is down the notice takes over, except that a saved chat
-  // already on screen stays readable.
+  // already on screen stays readable. The tab's own view stays mounted behind
+  // the notice, so a draft or a scan in flight is still there afterwards.
   const mode = viewFor(status, tab !== "scan" && chats[tab].messages.length > 0);
   const view =
-    mode === "loading" ? null
-    : mode === "notice" ? (
-      <DemoNotice status={status} variant={variant} />
-    ) : tab === "scan" ? (
+    tab === "scan" ? (
       <ScanView variant={variant} webDefault={settings.webSearchDefault} />
     ) : (
       <ChatView key={chats[tab].id} tab={tab} chat={chats[tab]} setChat={setChat}
@@ -113,7 +121,12 @@ export default function LifeLens() {
         </header>
         {(mode === "live" || mode === "readonly") && <div className="greeting"><b>{greeting(tab)}</b></div>}
         {status === "waking" && <WakingBanner />}
-        <div className="view" aria-busy={mode === "loading"}>{view}</div>
+        <div className="view" aria-busy={mode === "loading"}>
+          {mode === "notice" && (
+            <DemoNotice status={status} variant={variant} hasSaved={listChats().length > 0} />
+          )}
+          {mode !== "loading" && <div className="keep" hidden={mode === "notice"}>{view}</div>}
+        </div>
         <nav className="tabbar">
           {tabOrder.map((t) => (
             <button key={t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>

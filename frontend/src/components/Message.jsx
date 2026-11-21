@@ -36,7 +36,7 @@ export default function Message({ m, variant, onChip, onPickDish }) {
       </div>
       {r.dishes?.length > 0 && <DishCards dishes={r.dishes} onPick={onPickDish} />}
       {r.recipe && <RecipeCard recipe={r.recipe} />}
-      {r.chips?.length > 0 && (
+      {onChip && r.chips?.length > 0 && (
         <div className="chips">
           {r.chips.map((c, i) => (
             <button key={i} className="chip" onClick={() => onChip(c)}>{c}</button>

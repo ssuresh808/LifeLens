@@ -125,7 +125,7 @@ export default function ChatView({ tab, chat, setChat, variant, webDefault, tips
   return (
     <>
       <div className="chat-scroll">
-        {tipsOnStart && (
+        {tipsOnStart && !apiDown && (
           <div className="row">
             <BerryAvatar variant={variant} />
             <div className="bubble-bot">{OPENERS[tab]}</div>
@@ -148,7 +148,7 @@ export default function ChatView({ tab, chat, setChat, variant, webDefault, tips
           </div>
         )}
         {chat.messages.map((m, i) => (
-          <Message key={i} m={m} variant={variant} onChip={send} onPickDish={pickDish} />
+          <Message key={i} m={m} variant={variant} onChip={apiDown ? undefined : send} onPickDish={pickDish} />
         ))}
         {busy && (
           <div className="row">
