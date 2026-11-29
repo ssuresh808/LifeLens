@@ -1,6 +1,6 @@
 import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { VERDICT_WAIT_MS, createClient } from "../src/api.js";
+import { VERDICT_WAIT_MS, browserLocale, browserTimeZone, createClient } from "../src/api.js";
 import { STALE_AFTER_MS, createApiStatus } from "../src/status.js";
 import { HEALTHY, PAUSED, errorPage, json, suspendedPage } from "./helpers.js";
 
@@ -322,4 +322,141 @@ test("each working request counts as contact, so steady use never re-checks", as
   await settle();
 
   assert.deepEqual(calls.map((c) => c.url), ["/chat", "/chat"]);
+});
+
+// ---- Locale, time zone, and the server's length limits ----
+
+const FIXED_ENV = { locale: () => "fr-CA", timeZone: () => "America/Toronto" };
+
+/** A client with injected locale and time zone readers. */
+async function clientWith(env) {
+  serve({});
+  const status = createApiStatus();
+  await status.check();
+  return createClient(status, env);
+}
+
+test("both bodies carry the visitor's locale and time zone when the browser has them", async () => {
+  const { scanImage, sendChat } = await clientWith(FIXED_ENV);
+  const calls = serve({ "/scan": () => json({}), "/chat": () => json({ message: "ok" }) });
+
+  await scanImage(A_SCAN);
+  await sendChat(A_CHAT);
+
+  for (const path of ["/scan", "/chat"]) {
+    assert.equal(posted(calls, path)[0].body.locale, "fr-CA");
+    assert.equal(posted(calls, path)[0].body.time_zone, "America/Toronto");
+  }
+});
+
+test("locale and time zone are left out when unavailable, not sent empty", async () => {
+  const { scanImage, sendChat } = await clientWith({ locale: () => undefined, timeZone: () => "" });
+  const calls = serve({ "/scan": () => json({}), "/chat": () => json({ message: "ok" }) });
+
+  await scanImage(A_SCAN);
+  await sendChat(A_CHAT);
+
+  for (const path of ["/scan", "/chat"]) {
+    assert.ok(!("locale" in posted(calls, path)[0].body));
+    assert.ok(!("time_zone" in posted(calls, path)[0].body));
+  }
+});
+
+test("the default readers give a string or nothing, and never throw", () => {
+  for (const read of [browserLocale, browserTimeZone]) {
+    const got = read();
+    assert.ok(got === undefined || typeof got === "string");
+  }
+});
+
+test("a user turn is never longer than 4,000 characters", async () => {
+  const { sendChat } = await client();
+  const calls = serve({ "/chat": () => json({ message: "ok" }) });
+  const messages = [
+    { role: "user", text: "a".repeat(9000) },
+    { role: "assistant", text: "fine" },
+    { role: "user", text: "b".repeat(4001) },
+  ];
+
+  await sendChat({ tab: "ask", webSearch: false, messages });
+
+  const wire = posted(calls, "/chat")[0].body.messages;
+  assert.equal(wire[0].text.length, 4000);
+  assert.equal(wire[2].text.length, 4000);
+});
+
+test("a long message with app context is cut to fit and keeps the context whole", async () => {
+  const { sendChat } = await client();
+  const calls = serve({ "/chat": () => json({ message: "ok" }) });
+  const context = "[Meal preferences selected in the app: cooking for two]";
+
+  await sendChat({ tab: "cook", webSearch: false, messages: [{ role: "user", text: "x".repeat(5000) }], context });
+
+  const text = posted(calls, "/chat")[0].body.messages[0].text;
+  assert.ok(text.length <= 4000);
+  assert.ok(text.endsWith(`\n\n${context}`));
+});
+
+test("an assistant turn that fits is replayed whole", async () => {
+  const { sendChat } = await client();
+  const calls = serve({ "/chat": () => json({ message: "ok" }) });
+  const reply = { message: "m".repeat(1000), chips: ["more"] };
+
+  await sendChat({ tab: "ask", webSearch: false, messages: [
+    { role: "user", text: "q" }, { role: "assistant", reply }, { role: "user", text: "again" },
+  ] });
+
+  assert.equal(posted(calls, "/chat")[0].body.messages[1].text, JSON.stringify(reply));
+});
+
+test("an assistant reply too long for the server is replayed as its message alone, cut to fit", async () => {
+  const { sendChat } = await client();
+  const calls = serve({ "/chat": () => json({ message: "ok" }) });
+  const reply = { message: "Here is a recipe.", recipe: { steps: ["s".repeat(25000)] } };
+  const wordy = { message: "\"quoted\" ".repeat(4000) }; // escaping makes the JSON longer than the text
+
+  await sendChat({ tab: "ask", webSearch: false, messages: [
+    { role: "user", text: "q" }, { role: "assistant", reply },
+    { role: "user", text: "r" }, { role: "assistant", reply: wordy },
+    { role: "user", text: "again" },
+  ] });
+
+  const wire = posted(calls, "/chat")[0].body.messages;
+  assert.deepEqual(JSON.parse(wire[1].text), { message: "Here is a recipe." });
+  assert.ok(wire[3].text.length <= 20000);
+  assert.ok(wire[3].text.length > 19000, "should use most of the allowance");
+  const cut = JSON.parse(wire[3].text);
+  assert.deepEqual(Object.keys(cut), ["message"]);
+  assert.ok(cut.message.startsWith("\"quoted\" "));
+});
+
+test("an assistant turn kept as plain text is capped too", async () => {
+  const { sendChat } = await client();
+  const calls = serve({ "/chat": () => json({ message: "ok" }) });
+
+  await sendChat({ tab: "ask", webSearch: false, messages: [
+    { role: "user", text: "q" }, { role: "assistant", text: "z".repeat(30000) }, { role: "user", text: "again" },
+  ] });
+
+  assert.equal(posted(calls, "/chat")[0].body.messages[1].text.length, 20000);
+});
+
+test("a photo reloaded from storage has no base64, so it goes as text and keeps the photo allowance", async () => {
+  const { sendChat } = await client();
+  const calls = serve({ "/chat": () => json({ message: "ok" }) });
+  const photo = (name) => ({ base64: name, mediaType: "image/jpeg" });
+  const messages = [
+    { role: "user", text: "one", image: photo("AAAA") },
+    { role: "assistant", text: "noted" },
+    { role: "user", text: "two", image: photo("BBBB") },
+    { role: "assistant", text: "noted" },
+    { role: "user", text: "stored", image: { thumb: "data:image/jpeg;base64,xx", mediaType: "image/jpeg" } },
+  ];
+
+  await sendChat({ tab: "ask", webSearch: false, messages });
+
+  const wire = posted(calls, "/chat")[0].body.messages;
+  assert.deepEqual(wire[4], { role: "user", text: "stored" });
+  assert.equal(wire[2].image_base64, "BBBB");
+  assert.equal(wire[0].image_base64, "AAAA");
 });
