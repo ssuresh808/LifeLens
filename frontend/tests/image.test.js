@@ -152,3 +152,19 @@ test("makeThumb turns a data URL into a thumbnail data URL", async () => {
 
   assert.equal(thumb, "data:image/jpeg;base64,320x160");
 });
+
+test("a data URL becomes a Blob without a network request", async () => {
+  // In production the content policy refuses fetch("data:..."), which once
+  // made every saved photo fail to shrink during the storage migration.
+  const { blobFromDataUrl } = await import("../src/image.js");
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = () => { throw new Error("fetch must not be used here"); };
+  try {
+    const blob = await blobFromDataUrl("data:image/png;base64," + Buffer.from([137, 80, 78, 71, 0, 255]).toString("base64"));
+    assert.equal(blob.type, "image/png");
+    assert.deepEqual([...new Uint8Array(await blob.arrayBuffer())], [137, 80, 78, 71, 0, 255]);
+    await assert.rejects(() => blobFromDataUrl("not a data url"));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

@@ -11,13 +11,15 @@ function Switch({ on, labelledBy, onChange }) {
 }
 
 export default function SettingsPanel({ settings, onChange, onClose }) {
-  const clear = () => {
+  const clear = (close) => {
     if (!window.confirm("Delete all saved chats on this device?")) return;
     chatStore.clearAll();
-    onClose();
+    close();
   };
   return (
     <Sheet title="Settings" onClose={onClose}>
+      {(close) => (
+        <>
       <div className="set">
         <span>Theme</span>
         <span className="seg" role="group" aria-label="Theme">
@@ -38,8 +40,10 @@ export default function SettingsPanel({ settings, onChange, onClose }) {
       </div>
       <div className="set">
         <span>Saved chats<small>Kept only on this device</small></span>
-        <button type="button" className="chip danger" onClick={clear}>Delete all</button>
+        <button type="button" className="chip danger" onClick={() => clear(close)}>Delete all</button>
       </div>
+        </>
+      )}
     </Sheet>
   );
 }

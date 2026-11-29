@@ -63,7 +63,7 @@ export default function ScanView({ active, webDefault }) {
     if (!scan.result || !active) return;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     resultRef.current?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
-  }, [scan.result]);
+  }, [scan.result, active]); // also when they come back to the tab an answer arrived in
 
   const picked = (e) => { load(e.target.files?.[0]); e.target.value = ""; };
 

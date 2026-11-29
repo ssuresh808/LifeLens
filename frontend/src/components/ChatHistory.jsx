@@ -44,7 +44,7 @@ export function ChatList({ onOpen, onNew }) {
 export function HistorySheet({ onOpen, onNew, onClose }) {
   return (
     <Sheet title="Chats" onClose={onClose}>
-      <ChatList onOpen={(c) => { onOpen(c); onClose(); }} onNew={() => { onNew(); onClose(); }} />
+      {(close) => <ChatList onOpen={(c) => { onOpen(c); close(); }} onNew={() => { onNew(); close(); }} />}
     </Sheet>
   );
 }

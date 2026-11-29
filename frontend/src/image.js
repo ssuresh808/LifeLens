@@ -63,9 +63,7 @@ function browserEnv() {
       canvas.height = height;
       return canvas;
     },
-    async blobOf(dataUrl) {
-      return (await fetch(dataUrl)).blob();
-    },
+    blobOf: blobFromDataUrl,
     readDataUrl(blob) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -78,6 +76,18 @@ function browserEnv() {
 }
 
 /** The image functions, over a given browser (the real one by default). */
+/** A data URL's bytes as a Blob, decoded by hand. Not fetch(dataUrl): the
+ * content policy lets the app fetch only its own origin, and a data: URL is not
+ * that, so in production the fetch is refused. */
+export async function blobFromDataUrl(dataUrl) {
+  const parts = splitDataUrl(dataUrl);
+  if (!parts) throw new Error(READ_ERROR);
+  const binary = atob(parts.base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: parts.mediaType });
+}
+
 export function createImageTools(env = browserEnv()) {
   const unreadable = () => new Error(READ_ERROR);
 

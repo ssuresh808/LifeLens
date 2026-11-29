@@ -64,20 +64,29 @@ export function Waiting({ since, lines }) {
 }
 
 /** A modal sheet: rises from the bottom on a phone, sits centred on a laptop.
- * The browser's own dialog keeps focus inside it and closes it on Escape. */
+ * The browser's own dialog keeps focus inside it, closes it on Escape, and
+ * hands focus back to whatever opened it. Children may be a function that
+ * receives `close`, so anything inside can dismiss the sheet the same way. */
 export function Sheet({ title, onClose, children }) {
   const ref = useRef(null);
   useEffect(() => {
     if (!ref.current.open) ref.current.showModal();
   }, []);
+  const close = () => ref.current?.close();
+  // A click on the backdrop lands on the dialog element itself, but so does a
+  // click on the sheet's own padding, so check where it actually fell.
+  const outside = (e) => {
+    const box = ref.current.getBoundingClientRect();
+    return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
+  };
   return (
     <dialog ref={ref} className="sheet" aria-label={title} onClose={onClose}
-      onClick={(e) => { if (e.target === ref.current) ref.current.close(); }}>
+      onClick={(e) => { if (e.target === ref.current && outside(e)) close(); }}>
       <header>
         <h2>{title}</h2>
-        <IconButton label="Close" onClick={() => ref.current.close()}><IconClose /></IconButton>
+        <IconButton label="Close" onClick={close}><IconClose /></IconButton>
       </header>
-      {children}
+      {typeof children === "function" ? children(close) : children}
     </dialog>
   );
 }
