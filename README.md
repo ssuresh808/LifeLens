@@ -75,6 +75,12 @@ cd backend && python -m pytest
 cd frontend && npm test
 ```
 
+Those run without a key. To score Berry's actual answers against the real model (nine requests, about 20 cents):
+
+```bash
+cd backend && python -m evals.run
+```
+
 ## Project structure
 
 ```

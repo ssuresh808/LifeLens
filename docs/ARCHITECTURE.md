@@ -79,4 +79,4 @@ The prompts, the contract and the interface lean on published work. The ones tha
 
 ## What I would build next
 
-Streamed replies, so the first words of an answer appear in a second or two instead of after six to fourteen; the backend already streams from the model, so this is a relay and a partial-JSON reader. A shared secret between Vercel and the API host, so direct calls to the host can be refused outright instead of merely limited. A service worker, so the app opens offline to its saved chats. And a scored eval set, so a prompt or model change is judged on fifty real cases instead of a handful.
+Streamed replies, so the first words of an answer appear in a second or two instead of after six to fourteen; the backend already streams from the model, so this is a relay and a partial-JSON reader. A shared secret between Vercel and the API host, so direct calls to the host can be refused outright instead of merely limited. A service worker, so the app opens offline to its saved chats. And a larger answer check: `backend/evals` scores nine real requests on 32 plain assertions today, and fifty real cases would make a prompt or model change a measured decision.
