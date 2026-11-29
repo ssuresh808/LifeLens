@@ -6,11 +6,12 @@ export default function Message({ m, variant, onChip, onPickDish }) {
     return (
       <div className="bubble-me">
         {m.text}
-        {m.image && <img src={m.image.dataUrl} alt="attached" />}
+        {m.image && <img src={m.image.thumb || m.image.dataUrl} alt="attached" />}
       </div>
     );
   }
   const r = m.reply;
+  if (!r) return null;
   const mood = r.dishes?.length || r.recipe ? "delighted" : "default";
   return (
     <>
