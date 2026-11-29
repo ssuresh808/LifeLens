@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 import anthropic
+import httpx2
 from pydantic import BaseModel, ValidationError
 
 from . import config
@@ -122,6 +123,14 @@ async def ask(
         raise UpstreamError(502, UNREACHABLE, charged=False) from None
     except anthropic.APIStatusError as exc:
         raise _from_status(exc) from None
+    # Once an answer has started streaming, a stall or a dropped connection
+    # arrives as the HTTP library's own error, not the SDK's.
+    except httpx2.TimeoutException:
+        logger.error("model went quiet mid-answer | model=%s", model)
+        raise UpstreamError(504, TOO_SLOW) from None
+    except httpx2.HTTPError as exc:
+        logger.error("lost the model mid-answer | %r", exc)
+        raise UpstreamError(502, UNREACHABLE) from None
 
     last = turns[-1]
     _log_usage(turns, time.monotonic() - started)
@@ -231,6 +240,7 @@ _ACCOUNT_ERRORS = (
     anthropic.ContractSpendLimitReachedError,
     anthropic.OrganizationOnHoldError,
 )
+_PASSING_TROUBLE = frozenset({"overloaded_error", "api_error", "rate_limit_error", "timeout_error"})
 # An exhausted balance arrives as a plain 400 with no class of its own.
 _OUT_OF_CREDIT = re.compile(r"credit balance|spend limit|billing", re.IGNORECASE)
 
@@ -241,6 +251,14 @@ def _from_status(exc: anthropic.APIStatusError) -> UpstreamError:
         "model refused the call | status=%s type=%s request=%s | %s",
         exc.status_code, getattr(exc, "type", None), getattr(exc, "request_id", None), message[:300],
     )
+    if exc.status_code < 400:
+        # An error event inside a stream that had already answered 200. The
+        # status says nothing; the kind of error is in the body. It may be billed.
+        body = exc.body if isinstance(exc.body, dict) else {}
+        kind = (body.get("error") or {}).get("type", "") if isinstance(body.get("error"), dict) else ""
+        if kind in _PASSING_TROUBLE:
+            return UpstreamError(503, BUSY, retry_after=10)
+        return UpstreamError(502, REJECTED)
     if isinstance(exc, _ACCOUNT_ERRORS) or (exc.status_code == 400 and _OUT_OF_CREDIT.search(message)):
         return UpstreamError(503, OFFLINE, charged=False, outage=True)
     if isinstance(exc, anthropic.RateLimitError) or exc.status_code >= 500:

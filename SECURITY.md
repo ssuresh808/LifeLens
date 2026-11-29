@@ -46,10 +46,16 @@ checks stay cheap.
   arrive through Vercel, which overwrites that header with the visitor's
   address, so the leftmost entry is the visitor. The API host is also reachable
   directly, where a caller can write anything on the left, but not on the
-  right: the last entry is appended by the proxy nearest the service. Both are
-  limited (the network at 6 visitors' worth by default), so a forged visitor
-  address buys nothing beyond what its network is allowed. IPv6 callers count
-  by /64.
+  right: the last entry is appended by the proxy nearest the service, and the
+  socket's peer is that proxy itself. All three are limited (the last two at 20
+  visitors' worth by default), so a forged visitor address buys nothing beyond
+  that ceiling. IPv6 callers count by /64.
+- **The honest limit of that design.** For traffic through the app, the
+  "network" is Vercel, so the network ceiling is also a ceiling on everyone
+  using the app at once (100 requests a minute by default). Telling app traffic
+  from direct traffic for certain needs a secret that Vercel adds to each
+  request and the host checks; that is the next hardening step, and it would
+  let the host refuse direct calls outright.
 - **Service-wide daily budget.** The Anthropic API has no per-request hard
   ceiling, so total upstream calls are capped per UTC day (default 1000). Once
   spent, endpoints return **503** with a `Retry-After` pointing at the next UTC

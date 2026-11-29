@@ -31,9 +31,10 @@ RATE_LIMIT = _int("LIFELENS_RATE_LIMIT", 20)
 RATE_WINDOW = _int("LIFELENS_RATE_WINDOW", 60 * 60)
 BURST_LIMIT = _int("LIFELENS_BURST_LIMIT", 5)
 BURST_WINDOW = _int("LIFELENS_BURST_WINDOW", 60)
-# One network (an office, or whoever forges the visitor address) gets this many
-# visitors' worth before it is slowed as a whole.
-NETWORK_FACTOR = _int("LIFELENS_NETWORK_FACTOR", 6)
+# Whoever the nearest proxy says is connecting gets this many visitors' worth
+# before being slowed as a whole. For the app's own traffic that is Vercel, so
+# this is also the ceiling on everyone using the app at once: keep it generous.
+NETWORK_FACTOR = _int("LIFELENS_NETWORK_FACTOR", 20)
 
 # Service-wide ceiling on model calls per UTC day, whoever makes them.
 DAILY_BUDGET = _int("LIFELENS_DAILY_BUDGET", 1000)

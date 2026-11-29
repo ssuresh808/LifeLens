@@ -262,6 +262,37 @@ def test_a_model_that_goes_quiet_is_a_timeout_and_may_have_been_billed(model):
     assert (caught.status, caught.detail, caught.charged) == (504, llm.TOO_SLOW, True)
 
 
+def _midway(error):
+    """A stream that opens fine and then fails while the answer is arriving."""
+    async def fail():
+        raise error
+    return fail
+
+
+def test_a_stall_after_the_answer_started_is_a_timeout(model):
+    model(_midway(httpx2.ReadTimeout("no bytes for 60s")))
+    caught = failure()
+    assert (caught.status, caught.detail, caught.charged) == (504, llm.TOO_SLOW, True)
+
+
+def test_a_connection_dropped_mid_answer_is_put_in_plain_words(model):
+    model(_midway(httpx2.RemoteProtocolError("peer closed connection")))
+    caught = failure()
+    assert (caught.status, caught.detail, caught.charged) == (502, llm.UNREACHABLE, True)
+
+
+@pytest.mark.parametrize(
+    ("kind", "status", "detail"),
+    [("overloaded_error", 503, llm.BUSY), ("api_error", 503, llm.BUSY), ("invalid_request_error", 502, llm.REJECTED)],
+)
+def test_an_error_sent_inside_a_stream_is_read_from_its_body_not_its_status(model, kind, status, detail):
+    """The stream had already answered 200, so the status code says nothing."""
+    response = httpx2.Response(200, request=REQUEST)
+    model(_midway(anthropic.APIStatusError("stream error", response=response, body={"type": "error", "error": {"type": kind, "message": "x"}})))
+    caught = failure()
+    assert (caught.status, caught.detail) == (status, detail)
+
+
 def test_the_whole_call_has_a_deadline(model, monkeypatch):
     async def never():
         await asyncio.sleep(30)

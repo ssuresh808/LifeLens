@@ -46,16 +46,22 @@ def _address(text: str) -> str | None:
     return str(address)
 
 
-def callers(request: Request) -> tuple[str, str]:
-    """The (visitor, network) this request counts against.
+def callers(request: Request) -> tuple[str, str, str]:
+    """The (visitor, network, peer) this request counts against.
 
     The service sits behind proxies, so the socket's peer is a proxy and the
     people are in X-Forwarded-For. Traffic from the app arrives through Vercel,
     which overwrites that header with the visitor's address, so the leftmost
     entry is the visitor. Someone calling this host directly can write anything
     on the left, but not on the right: the last entry is appended by the proxy
-    nearest us. Limiting both means a forged visitor address buys a caller
-    nothing beyond what their network is allowed."""
+    nearest us, and the peer is that proxy itself. Limiting all three means a
+    forged visitor address buys a caller nothing beyond what their network is
+    allowed, whichever of those the host turns out to report honestly.
+
+    The cost is stated plainly: for the app's own traffic the network is
+    Vercel, so the network limit is also a ceiling on everyone using the app
+    at once. Only a secret shared between Vercel and this host could tell app
+    traffic from direct traffic and lift that ceiling."""
     peer = request.client.host if request.client else ""
     fallback = _address(peer) or peer or "unknown"
     forwarded = [
@@ -64,8 +70,8 @@ def callers(request: Request) -> tuple[str, str]:
         if (address := _address(entry))
     ]
     if not forwarded:
-        return fallback, fallback
-    return forwarded[0], forwarded[-1]
+        return fallback, fallback, fallback
+    return forwarded[0], forwarded[-1], fallback
 
 
 class Limits:
@@ -83,7 +89,11 @@ class Limits:
 
     def _wait(self, key: str, scale: int, now: float) -> int:
         """Seconds until this key is under both of its windows again."""
-        hits = self._hits[key] = [t for t in self._hits[key] if now - t < config.RATE_WINDOW]
+        hits = [t for t in self._hits.get(key, ()) if now - t < config.RATE_WINDOW]
+        if hits:
+            self._hits[key] = hits
+        else:
+            self._hits.pop(key, None)  # a refused stranger must not cost memory
         wait = 0.0
         if len(hits) >= config.RATE_LIMIT * scale:
             wait = config.RATE_WINDOW - (now - hits[-config.RATE_LIMIT * scale])
@@ -92,13 +102,15 @@ class Limits:
             wait = max(wait, config.BURST_WINDOW - (now - recent[-config.BURST_LIMIT * scale]))
         return math.ceil(wait)
 
-    def admit(self, visitor: str, network: str) -> int:
+    def admit(self, visitor: str, network: str, peer: str | None = None) -> int:
         """0 if the request may go ahead, else the seconds the caller must wait.
 
         The request is recorded only when admitted, so a caller who keeps
         retrying is not pushed further past the limit by their own retries."""
         now = self._clock()
         keys = {f"visitor {visitor}": 1, f"network {network}": config.NETWORK_FACTOR}
+        if peer is not None:
+            keys[f"peer {peer}"] = config.NETWORK_FACTOR
         wait = max(self._wait(key, scale, now) for key, scale in keys.items())
         if wait:
             return wait

@@ -40,31 +40,36 @@ def limits(clock) -> Limits:
 # --- who is calling -----------------------------------------------------------
 
 def test_a_direct_caller_is_known_by_its_own_address():
-    assert callers(_request(peer="203.0.113.7")) == ("203.0.113.7", "203.0.113.7")
+    assert callers(_request(peer="203.0.113.7")) == ("203.0.113.7",) * 3
 
 
 def test_behind_proxies_the_visitor_is_leftmost_and_the_network_rightmost():
     request = _request(["198.51.100.4, 76.76.21.9"])
-    assert callers(request) == ("198.51.100.4", "76.76.21.9")
+    assert callers(request)[:2] == ("198.51.100.4", "76.76.21.9")
+
+
+def test_the_proxy_on_the_other_end_of_the_socket_is_reported_too():
+    """Whatever the forwarded header claims, the peer is who actually connected."""
+    assert callers(_request(["198.51.100.4, 76.76.21.9"], peer="10.0.0.9"))[2] == "10.0.0.9"
 
 
 def test_repeated_forwarded_headers_read_as_one_list():
     request = _request(["198.51.100.4", "76.76.21.9, 172.70.1.1"])
-    assert callers(request) == ("198.51.100.4", "172.70.1.1")
+    assert callers(request)[:2] == ("198.51.100.4", "172.70.1.1")
 
 
 def test_entries_that_are_not_addresses_are_skipped():
     request = _request(["unknown, nonsense, 198.51.100.4, 76.76.21.9, _hidden"])
-    assert callers(request) == ("198.51.100.4", "76.76.21.9")
+    assert callers(request)[:2] == ("198.51.100.4", "76.76.21.9")
 
 
 def test_a_forwarded_header_with_no_address_falls_back_to_the_peer():
-    assert callers(_request(["unknown"], peer="203.0.113.7")) == ("203.0.113.7", "203.0.113.7")
+    assert callers(_request(["unknown"], peer="203.0.113.7")) == ("203.0.113.7",) * 3
 
 
 def test_a_port_on_the_address_is_ignored():
     request = _request(["198.51.100.4:51234, [2001:db8:1:2::9]:443"])
-    assert callers(request) == ("198.51.100.4", "2001:db8:1:2::/64")
+    assert callers(request)[:2] == ("198.51.100.4", "2001:db8:1:2::/64")
 
 
 def test_ipv6_callers_are_grouped_by_their_slash_64():
@@ -80,7 +85,7 @@ def test_an_ipv4_address_written_as_ipv6_is_the_same_caller():
 
 
 def test_no_address_at_all_is_one_shared_caller():
-    assert callers(_request(peer=None)) == ("unknown", "unknown")
+    assert callers(_request(peer=None)) == ("unknown",) * 3
 
 
 # --- sliding windows ----------------------------------------------------------
@@ -129,6 +134,26 @@ def test_a_network_is_slowed_once_it_spends_several_visitors_worth(limits):
     assert admitted == [0] * ceiling
     assert limits.admit("forged-again", "one-network") > 0
     assert limits.admit("someone-else", "another-network") == 0
+
+
+def test_a_caller_who_forges_every_forwarded_address_is_still_slowed_by_the_peer(limits):
+    """If the host passed a forged header through untouched, visitor and network
+    would both be whatever the caller wrote. The socket's peer is not theirs to write."""
+    ceiling = config.BURST_LIMIT * config.NETWORK_FACTOR
+    admitted = [limits.admit(f"forged-{i}", f"forged-net-{i}", "one-peer") for i in range(ceiling)]
+    assert admitted == [0] * ceiling
+    assert limits.admit("forged-again", "forged-net-again", "one-peer") > 0
+
+
+def test_refused_strangers_are_not_remembered(limits):
+    """Each refused request from a new forged address must not cost memory."""
+    ceiling = config.BURST_LIMIT * config.NETWORK_FACTOR
+    for i in range(ceiling):
+        limits.admit(f"visitor-{i}", "one-network")
+    before = limits.tracked()
+    for i in range(500):
+        assert limits.admit(f"stranger-{i}", "one-network") > 0
+    assert limits.tracked() == before
 
 
 def test_a_request_the_network_refuses_costs_the_visitor_nothing(limits, clock):
