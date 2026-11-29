@@ -27,6 +27,33 @@ export const suspendedHeaderOnly = () =>
 export const suspendedPageOnly = () =>
   new Response(SUSPENDED_BODY, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } });
 
+/** A Map-backed stand-in for window.localStorage. `quota` is the most
+ * characters it will hold in all (keys and values), like a browser's limit:
+ * a write that would go over throws a QuotaExceededError and changes nothing. */
+export function fakeLocalStorage({ quota = Infinity } = {}) {
+  const map = new Map();
+  const size = (except) => [...map].reduce((n, [k, v]) => (k === except ? n : n + k.length + v.length), 0);
+  return {
+    map,
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem(k, v) {
+      const value = String(v);
+      if (size(k) + k.length + value.length > quota) {
+        throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+      }
+      map.set(k, value);
+    },
+    removeItem: (k) => { map.delete(k); },
+    /** Characters now held. */
+    used: () => size(),
+  };
+}
+
+/** A `storage` event as another tab's write would raise it. */
+export function storageEvent(key) {
+  return Object.assign(new Event("storage"), { key });
+}
+
 /** An error page from a proxy or host that is not a suspension. */
 export const errorPage = (status = 502) =>
   new Response("<html><body>Bad Gateway</body></html>", { status, headers: { "Content-Type": "text/html" } });
