@@ -1,42 +1,45 @@
-import { clearChats } from "../storage.js";
+import { chatStore } from "../chats.js";
+import { Sheet } from "./Bits.jsx";
 
-export default function SettingsPanel({ placement, settings, onChange, onClose, onCleared }) {
+const THEMES = [["light", "Light"], ["dark", "Dark"], ["auto", "Auto"]];
+
+function Switch({ on, labelledBy, onChange }) {
   return (
-    <div className={`settings ${placement}`}>
-      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
-        <b>⚙️ Settings</b>
-        <button className="ibtn" onClick={onClose} style={{ background: "none", border: "none" }}>✕</button>
-      </div>
-      <div className="set-row">
+    <button type="button" className="switch" role="switch" aria-checked={on} aria-labelledby={labelledBy}
+      onClick={() => onChange(!on)} />
+  );
+}
+
+export default function SettingsPanel({ settings, onChange, onClose }) {
+  const clear = () => {
+    if (!window.confirm("Delete all saved chats on this device?")) return;
+    chatStore.clearAll();
+    onClose();
+  };
+  return (
+    <Sheet title="Settings" onClose={onClose}>
+      <div className="set">
         <span>Theme</span>
-        <span className="seg">
-          {["light", "dark", "auto"].map((t) => (
-            <button key={t} className={settings.theme === t ? "on" : ""} onClick={() => onChange({ theme: t })}>
-              {t[0].toUpperCase() + t.slice(1)}
+        <span className="seg" role="group" aria-label="Theme">
+          {THEMES.map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={settings.theme === id} onClick={() => onChange({ theme: id })}>
+              {label}
             </button>
           ))}
         </span>
       </div>
-      <div className="set-row">
-        <span>Web search default</span>
-        <button className={`tog ${settings.webSearchDefault ? "on" : ""}`}
-          onClick={() => onChange({ webSearchDefault: !settings.webSearchDefault })} aria-label="toggle web search" />
+      <div className="set">
+        <span id="set-web">Search online by default<small>Slower, and better for prices, rules and news</small></span>
+        <Switch on={settings.webSearchDefault} labelledBy="set-web" onChange={(on) => onChange({ webSearchDefault: on })} />
       </div>
-      <div className="set-row">
-        <span>Berry's tips on start</span>
-        <button className={`tog ${settings.tipsOnStart ? "on" : ""}`}
-          onClick={() => onChange({ tipsOnStart: !settings.tipsOnStart })} aria-label="toggle tips" />
+      <div className="set">
+        <span id="set-tips">Berry says hello in each chat</span>
+        <Switch on={settings.tipsOnStart} labelledBy="set-tips" onChange={(on) => onChange({ tipsOnStart: on })} />
       </div>
-      <div className="set-row">
-        <span>Clear chat history</span>
-        <button style={{ color: "var(--danger)", fontWeight: 700, background: "none", border: "none" }}
-          onClick={() => { if (window.confirm("Delete all saved chats on this device?")) { clearChats(); onCleared(); } }}>
-          Clear…
-        </button>
+      <div className="set">
+        <span>Saved chats<small>Kept only on this device</small></span>
+        <button type="button" className="chip danger" onClick={clear}>Delete all</button>
       </div>
-      <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 10 }}>
-        Sign-in and synced settings come later.
-      </div>
-    </div>
+    </Sheet>
   );
 }

@@ -1,42 +1,53 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Berry from "./berry.jsx";
+import { chatStore } from "./chats.js";
+import { IconButton } from "./components/Bits.jsx";
+import { ChatList, HistorySheet } from "./components/ChatHistory.jsx";
 import ChatView from "./components/ChatView.jsx";
 import ScanView from "./components/ScanView.jsx";
 import SettingsPanel from "./components/SettingsPanel.jsx";
 import { DemoNotice, WakingBanner } from "./components/StatusNotice.jsx";
-import { ChatList, HistoryDrawer } from "./components/ChatHistory.jsx";
+import { IconAsk, IconCook, IconHistory, IconScan, IconSettings } from "./icons.jsx";
 import { apiStatus, viewFor } from "./status.js";
-import { getSettings, listChats, newChat, saveSettings } from "./storage.js";
+import { getSettings, listChats, saveSettings, subscribeChats } from "./storage.js";
 
 const DESKTOP = "(min-width: 900px)";
 const DARK = "(prefers-color-scheme: dark)";
+const TABS = {
+  cook: { label: "Cook", Icon: IconCook },
+  scan: { label: "Scan", Icon: IconScan },
+  ask: { label: "Ask", Icon: IconAsk },
+};
 
-function greeting(tab) {
-  const h = new Date().getHours();
-  const day = h < 5 ? "Up late?" : h < 12 ? "Good morning!" : h < 18 ? "Good afternoon!" : "Good evening!";
-  if (tab === "cook") {
-    const meal = h < 5 ? "Midnight snack?" : h < 11 ? "What's for breakfast?" : h < 16 ? "What's for lunch?" : "What are we cooking tonight?";
-    return `${day} 🍳 ${meal}`;
-  }
-  if (tab === "scan") return `${day} 📷 Show me anything.`;
-  return `${day} 👋 What's on your mind?`;
+function useMedia(query) {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const changed = (e) => setMatches(e.matches);
+    media.addEventListener("change", changed);
+    return () => media.removeEventListener("change", changed);
+  }, [query]);
+  return matches;
 }
 
-const TABS = [
-  { id: "cook", icon: "🍳", label: "Cook" },
-  { id: "scan", icon: "📷", label: "Scan" },
-  { id: "ask", icon: "💬", label: "Ask" },
-];
+function Brand() {
+  return (
+    <span className="brand">
+      <Berry size={32} />
+      <span>Life<em>Lens</em></span>
+    </span>
+  );
+}
 
 export default function LifeLens() {
-  const [isDesktop, setIsDesktop] = useState(() => window.matchMedia(DESKTOP).matches);
+  const isDesktop = useMedia(DESKTOP);
+  const systemDark = useMedia(DARK);
   const [settings, setSettings] = useState(getSettings);
   const [tab, setTab] = useState(() => (window.matchMedia(DESKTOP).matches ? "ask" : "cook"));
-  const [chats, setChats] = useState(() => ({ cook: newChat("cook"), ask: newChat("ask") }));
-  const [showSettings, setShowSettings] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
-  const [systemDark, setSystemDark] = useState(() => window.matchMedia(DARK).matches);
+  const [sheet, setSheet] = useState(null); // "settings" | "history" | null
   const status = useSyncExternalStore(apiStatus.subscribe, apiStatus.get);
+  const chats = useSyncExternalStore(chatStore.subscribe, chatStore.getSnapshot);
+  const saved = useSyncExternalStore(subscribeChats, listChats);
 
   // Ask the API how it is before the visitor does; on a sleeping free-tier
   // host this is also the wake-up call. Ask again when they come back to the
@@ -52,97 +63,91 @@ export default function LifeLens() {
     };
   }, []);
 
-  useEffect(() => {
-    const mq = window.matchMedia(DESKTOP);
-    const fn = (e) => setIsDesktop(e.matches);
-    mq.addEventListener("change", fn);
-    return () => mq.removeEventListener("change", fn);
-  }, []);
-
-  useEffect(() => {
-    const mq = window.matchMedia(DARK);
-    const fn = (e) => setSystemDark(e.matches);
-    mq.addEventListener("change", fn);
-    return () => mq.removeEventListener("change", fn);
-  }, []);
-
   const dark = settings.theme === "dark" || (settings.theme === "auto" && systemDark);
-  useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; }, [dark]);
-  const variant = dark ? "night" : "day";
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    // The browser's own chrome follows the app's theme, not only the device's.
+    document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+      meta.setAttribute("content", dark ? "#000000" : "#FFFFFF");
+    });
+  }, [dark]);
 
-  const tabOrder = useMemo(
-    () => (isDesktop ? ["ask", "scan", "cook"] : ["cook", "scan", "ask"]).map((id) => TABS.find((t) => t.id === id)),
-    [isDesktop]
-  );
-
-  const updateSettings = (patch) => setSettings(saveSettings(patch));
-  const setChat = (c) => setChats((prev) => ({ ...prev, [c.tab]: c }));
-  const openChat = (c) => { setChats((prev) => ({ ...prev, [c.tab]: c })); setTab(c.tab); };
+  const order = isDesktop ? ["ask", "scan", "cook"] : ["cook", "scan", "ask"];
+  const openChat = (chat) => { chatStore.openChat(chat); setTab(chat.tab); };
   const startNew = () => {
     const target = tab === "scan" ? "ask" : tab;
-    setChats((prev) => ({ ...prev, [target]: newChat(target) }));
-    if (tab === "scan") setTab("ask");
+    chatStore.startNew(target);
+    setTab(target);
   };
 
-  // While the API is down the notice takes over, except that a saved chat
-  // already on screen stays readable. The tab's own view stays mounted behind
-  // the notice, so a draft or a scan in flight is still there afterwards.
-  const mode = viewFor(status, tab !== "scan" && chats[tab].messages.length > 0);
-  const view =
-    tab === "scan" ? (
-      <ScanView variant={variant} webDefault={settings.webSearchDefault} />
-    ) : (
-      <ChatView key={chats[tab].id} tab={tab} chat={chats[tab]} setChat={setChat}
-        variant={variant} webDefault={settings.webSearchDefault}
-        tipsOnStart={settings.tipsOnStart} apiDown={mode === "readonly" ? status : null} />
-    );
+  // While the API is down a notice takes over, except that a conversation
+  // already on screen stays readable. Every tab stays mounted behind it, so a
+  // draft, a photo, or an answer on its way is still there afterwards.
+  const viewOf = (id) => viewFor(status, id !== "scan" && chats.open[id].messages.length > 0);
+  const notice = viewOf(tab) === "notice";
 
   return (
     <div className="app">
-      <aside className="sidebar">
-        <div className="brand"><Berry variant={variant} size={36} /> LifeLens</div>
-        {tabOrder.map((t) => (
-          <button key={t.id} className={`nav-item ${tab === t.id ? "on" : ""}`} onClick={() => setTab(t.id)}>
-            {t.icon} {t.label}
-          </button>
-        ))}
-        <div style={{ marginTop: 12, overflowY: "auto", flex: 1 }}>
-          <ChatList onOpen={openChat} onNew={startNew} />
-        </div>
-        <button className="nav-item settings-link" onClick={() => setShowSettings((s) => !s)}>⚙️ Settings</button>
+      <aside className="rail">
+        <Brand />
+        {order.map((id) => {
+          const { label, Icon } = TABS[id];
+          return (
+            <button key={id} type="button" className="nav" aria-current={tab === id ? "page" : undefined}
+              onClick={() => setTab(id)}>
+              <Icon /> {label}
+            </button>
+          );
+        })}
+        <div className="rail-chats"><ChatList onOpen={openChat} onNew={startNew} /></div>
+        <button type="button" className="nav" onClick={() => setSheet("settings")}><IconSettings /> Settings</button>
       </aside>
 
-      <div className="main-col">
-        <header className="header mobile">
-          <Berry variant={variant} size={30} />
-          <span className="brand">LifeLens</span>
-          <button className="hbtn" aria-label="Chat history" onClick={() => setShowHistory(true)}>🕘</button>
-          <button className="hbtn" aria-label="Settings" onClick={() => setShowSettings((s) => !s)}>⚙️</button>
-        </header>
-        {(mode === "live" || mode === "readonly") && <div className="greeting"><b>{greeting(tab)}</b></div>}
-        {status === "waking" && <WakingBanner />}
-        <div className="view" aria-busy={mode === "loading"}>
-          {mode === "notice" && (
-            <DemoNotice status={status} variant={variant} hasSaved={listChats().length > 0} />
-          )}
-          {mode !== "loading" && <div className="keep" hidden={mode === "notice"}>{view}</div>}
-        </div>
-        <nav className="tabbar">
-          {tabOrder.map((t) => (
-            <button key={t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>
-              <span className="ticon">{t.icon}</span>{t.label}
-            </button>
-          ))}
-        </nav>
-      </div>
+      <header className="topbar">
+        <Brand />
+        <IconButton label="Chats" onClick={() => setSheet("history")}><IconHistory /></IconButton>
+        <IconButton label="Settings" onClick={() => setSheet("settings")}><IconSettings /></IconButton>
+      </header>
 
-      {showSettings && (
-        <SettingsPanel placement={isDesktop ? "desktop" : "mobile"} settings={settings}
-          onChange={updateSettings} onClose={() => setShowSettings(false)}
-          onCleared={() => { setShowSettings(false); startNew(); }} />
+      <main className="main">
+        {status === "waking" && <WakingBanner />}
+        {notice && <DemoNotice status={status} hasSaved={saved.length > 0} />}
+        {order.map((id) => {
+          const active = tab === id && !notice;
+          const chat = chats.open[id];
+          return (
+            <section key={id} className="pane" hidden={!active} aria-label={TABS[id].label}>
+              {id === "scan" ? (
+                <ScanView active={active} webDefault={settings.webSearchDefault} />
+              ) : (
+                <ChatView key={chat.id} tab={id} chat={chat} pending={chats.pending[chat.id]}
+                  error={chats.errors[chat.id]} saveFailed={chats.saveFailed} active={active}
+                  webDefault={settings.webSearchDefault} tipsOnStart={settings.tipsOnStart}
+                  apiDown={viewOf(id) === "readonly" ? status : null} />
+              )}
+            </section>
+          );
+        })}
+      </main>
+
+      <nav className="tabbar" aria-label="Sections">
+        {order.map((id) => {
+          const { label, Icon } = TABS[id];
+          return (
+            <button key={id} type="button" className="tab" aria-current={tab === id ? "page" : undefined}
+              onClick={() => setTab(id)}>
+              <span className="tab-ico"><Icon /></span>{label}
+            </button>
+          );
+        })}
+      </nav>
+
+      {sheet === "settings" && (
+        <SettingsPanel settings={settings} onChange={(patch) => setSettings(saveSettings(patch))}
+          onClose={() => setSheet(null)} />
       )}
-      {showHistory && !isDesktop && (
-        <HistoryDrawer onOpen={openChat} onNew={startNew} onClose={() => setShowHistory(false)} />
+      {sheet === "history" && (
+        <HistorySheet onOpen={openChat} onNew={startNew} onClose={() => setSheet(null)} />
       )}
     </div>
   );

@@ -1,10 +1,16 @@
 {
   "name": "LifeLens",
   "short_name": "LifeLens",
-  "description": "Ask Berry anything: recipes from your ingredients, photo scans, and help with any life task.",
+  "description": "Berry is a pocket helper for everyday life: cook from what is in your fridge, scan anything you can't figure out, and ask about any task.",
+  "id": "/",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#F3FAF7",
-  "theme_color": "#0EA5A0",
-  "icons": []
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
 }

@@ -16,9 +16,14 @@ export default class ErrorBoundary extends Component {
   render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <div className="error" role="alert" style={{ margin: 16 }}>
-        Something went wrong while showing this screen.{" "}
-        <button className="chip" onClick={() => window.location.reload()}>Reload</button>
+      <div className="app">
+        <section className="notice" role="alert">
+          <h2>Something went wrong on this screen</h2>
+          <p>Your saved chats are safe. Reloading usually fixes it.</p>
+          <div className="actions">
+            <button type="button" className="btn primary" onClick={() => window.location.reload()}>Reload</button>
+          </div>
+        </section>
       </div>
     );
   }

@@ -33,34 +33,30 @@ function RetryButton({ className, children }) {
     setBusy(false);
   };
   return (
-    <button className={className} onClick={retry} disabled={busy}>
+    <button type="button" className={className} onClick={retry} disabled={busy}>
       {busy ? "Checking…" : children}
     </button>
   );
 }
 
 /** Takes over the main view while the API is down. */
-export function DemoNotice({ status, variant, hasSaved = false }) {
+export function DemoNotice({ status, hasSaved = false }) {
   const copy = COPY[status];
   const offline = status === "offline";
   return (
     <section className="notice" aria-labelledby="notice-title">
-      <Berry variant={variant} mood={offline ? "asleep" : "default"} size={104} />
+      <Berry mood={offline ? "asleep" : "default"} size={112} />
       <h2 id="notice-title">{copy.title}</h2>
       <p>{copy.body}</p>
       {hasSaved && <p>Your saved chats are still here. Open one from the history to read it.</p>}
-      <div className="notice-actions">
+      <div className="actions">
         {offline && DEMO_VIDEO_URL && (
-          <a className="btn solid" href={DEMO_VIDEO_URL} target="_blank" rel="noreferrer">
-            ▶ Watch the demo video
-          </a>
+          <a className="btn primary" href={DEMO_VIDEO_URL} target="_blank" rel="noreferrer">Watch the demo video</a>
         )}
         {offline && (
-          <a className="btn line" href={REPO_URL} target="_blank" rel="noreferrer">
-            View the source on GitHub ↗
-          </a>
+          <a className="btn" href={REPO_URL} target="_blank" rel="noreferrer">View the source on GitHub</a>
         )}
-        <RetryButton className={offline ? "linkbtn" : "btn solid"}>{copy.retry}</RetryButton>
+        <RetryButton className={offline ? "linkbtn" : "btn primary"}>{copy.retry}</RetryButton>
       </div>
     </section>
   );
@@ -70,7 +66,7 @@ export function DemoNotice({ status, variant, hasSaved = false }) {
 export function WakingBanner() {
   return (
     <div className="wakebar" role="status">
-      <span className="dots" aria-hidden="true"><span /><span /><span /></span>
+      <span className="dots" aria-hidden="true"><i /><i /><i /></span>
       <span>Waking the server, about 30 seconds. Free hosting sleeps when idle.</span>
     </div>
   );

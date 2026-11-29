@@ -1,5 +1,8 @@
-import { useState } from "react";
-import { deleteChat, listChats } from "../storage.js";
+import { useSyncExternalStore } from "react";
+import { chatStore } from "../chats.js";
+import { IconAsk, IconCook, IconPlus, IconTrash } from "../icons.jsx";
+import { listChats, subscribeChats } from "../storage.js";
+import { IconButton, Sheet } from "./Bits.jsx";
 
 function ago(ts) {
   const s = (Date.now() - ts) / 1000;
@@ -10,41 +13,38 @@ function ago(ts) {
   return `${Math.round(s / 604800)}w`;
 }
 
+/** The saved conversations, newest first. Reads the store directly, so it is
+ * current the moment a chat is saved or deleted, in this tab or another. */
 export function ChatList({ onOpen, onNew }) {
-  const [, setBump] = useState(0);
-  const chats = listChats();
-  const remove = (id) => {
-    deleteChat(id);
-    setBump((b) => b + 1);
-  };
+  const chats = useSyncExternalStore(subscribeChats, listChats);
   return (
     <>
-      <button className="newchat" onClick={onNew}>＋ New chat</button>
-      <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: ".08em", color: "var(--muted)", margin: "2px 0 7px 4px" }}>
-        RECENT CHATS
-      </div>
-      {chats.length === 0 && <div style={{ fontSize: 12.5, color: "var(--muted)", padding: 6 }}>No chats yet.</div>}
-      {chats.map((c) => (
-        <div key={c.id} className="hist">
-          <button className="hist-open" onClick={() => onOpen(c)}>
-            <span>{c.tab === "cook" ? "🍳" : "💬"}</span>
-            <span className="t">{c.title || "New chat"}</span>
-            <span className="d">{ago(c.updatedAt)}</span>
-          </button>
-          <button className="hist-x" aria-label={`Delete chat: ${c.title || "New chat"}`}
-            title="Delete chat" onClick={() => remove(c.id)}>×</button>
-        </div>
-      ))}
+      <button type="button" className="newchat" onClick={onNew}><IconPlus size={18} />New chat</button>
+      <h3 className="label">Recent chats</h3>
+      {chats.length === 0 && <p className="empty">Nothing saved yet.</p>}
+      {chats.map((c) => {
+        const title = c.title || "New chat";
+        return (
+          <div key={c.id} className="hist">
+            <button type="button" className="hist-open" onClick={() => onOpen(c)}>
+              {c.tab === "cook" ? <IconCook size={18} /> : <IconAsk size={18} />}
+              <span className="t">{title}</span>
+              <span className="d">{ago(c.updatedAt)}</span>
+            </button>
+            <IconButton label={`Delete chat: ${title}`} onClick={() => chatStore.removeChat(c.id)}>
+              <IconTrash size={18} />
+            </IconButton>
+          </div>
+        );
+      })}
     </>
   );
 }
 
-export function HistoryDrawer({ onOpen, onNew, onClose }) {
+export function HistorySheet({ onOpen, onNew, onClose }) {
   return (
-    <div className="histlist" onClick={onClose}>
-      <div className="histpanel" onClick={(e) => e.stopPropagation()}>
-        <ChatList onOpen={(c) => { onOpen(c); onClose(); }} onNew={() => { onNew(); onClose(); }} />
-      </div>
-    </div>
+    <Sheet title="Chats" onClose={onClose}>
+      <ChatList onOpen={(c) => { onOpen(c); onClose(); }} onNew={() => { onNew(); onClose(); }} />
+    </Sheet>
   );
 }

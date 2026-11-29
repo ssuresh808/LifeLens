@@ -54,6 +54,8 @@ function cleanReply(reply) {
   if (!isObject(reply)) return null;
   const out = tidy(reply, {
     message: text,
+    steps: strings,
+    caution: text,
     goal: text,
     chips: strings,
     dishes: (v) => (Array.isArray(v) ? v.map(cleanDish).filter(Boolean) : []),

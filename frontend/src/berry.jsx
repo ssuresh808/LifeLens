@@ -1,80 +1,83 @@
-/** Berry, the LifeLens mascot. variant: day|night, mood: default|delighted|thinking|asleep. */
+/** Berry, the LifeLens mascot: a small floating robot with a visor for a face
+ * and a lens on its chest. mood: default | delighted | thinking | asleep.
+ * gear "chef" puts the hat on, for the Cook tab. The blue comes from the theme. */
 
-const C = {
-  day:   { body: "#0EA5A0", rim: "none",    eye: "#0B5563", spark: "#E0FBF4",
-           cheek: "rgba(255,180,162,.75)", hat: "#FFFFFF", hatLine: "#D8E8E0",
-           mitt: "#FFC83D", glow: "#34D399", screen: "#10231F", pot: "#5EEAD4",
-           smile: "#0B5563" },
-  night: { body: "#134E48", rim: "#2DD4BF", eye: "#7BF5E3", spark: "none",
-           cheek: "rgba(255,180,162,.45)", hat: "#F2EFE4", hatLine: "#C9C2A8",
-           mitt: "#FFB13D", glow: "#2DD4BF", screen: "#0B1A17", pot: "#7BF5E3",
-           smile: "#7BF5E3" },
-};
+const VISOR = "#05070D";
+const GLOW = "#C7D8FF";
+const HAND = "#5C82FF";
 
-export default function Berry({ variant = "day", mood = "default", size = 120 }) {
-  const c = C[variant] || C.day;
-  const cls = mood === "thinking" ? "berry-think" : "";
-  const rimW = c.rim === "none" ? 0 : 3;
+function Face({ mood }) {
+  const line = { stroke: GLOW, fill: "none", strokeLinecap: "round" };
+  if (mood === "delighted") {
+    return (
+      <>
+        <path d="M75 109q8-13 16 0M109 109q8-13 16 0" {...line} strokeWidth="5.5" />
+        <path d="M90 118q10 9 20 0" {...line} strokeWidth="3.5" />
+      </>
+    );
+  }
+  if (mood === "asleep") {
+    return (
+      <>
+        <path d="M76 106h14M110 106h14" {...line} strokeWidth="5" opacity=".75" />
+        <g className="zz" stroke="var(--blue-ink)" fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M150 54h14l-14 14h14" strokeWidth="4.5" />
+          <path d="M172 32h9l-9 9h9" strokeWidth="3.5" />
+        </g>
+      </>
+    );
+  }
+  if (mood === "thinking") {
+    return (
+      <>
+        <circle className="beye" cx="83" cy="104" r="6.5" fill={GLOW} />
+        <circle className="beye" cx="117" cy="104" r="6.5" fill={GLOW} />
+      </>
+    );
+  }
   return (
-    <svg className={cls} width={size} height={size} viewBox="0 0 200 200"
-      aria-label={mood === "asleep" ? "Berry, asleep" : "Berry"}>
-      {variant === "night" && (
+    <>
+      <rect className="beye" x="77" y="92" width="12" height="24" rx="6" fill={GLOW} />
+      <rect className="beye" x="111" y="92" width="12" height="24" rx="6" fill={GLOW} />
+      <path d="M92 122q8 5 16 0" {...line} strokeWidth="3" />
+    </>
+  );
+}
+
+export default function Berry({ mood = "default", size = 120, gear = "none" }) {
+  return (
+    <svg className={`berry ${mood === "thinking" ? "think" : ""}`} width={size} height={size}
+      viewBox="0 0 200 200" role="img" aria-label={mood === "asleep" ? "Berry, asleep" : "Berry"}>
+      <ellipse cx="100" cy="187" rx="38" ry="6" fill="var(--blue)" opacity=".28" />
+      {gear !== "chef" && (
         <>
-          <path d="M 34 52 l 3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3 z" fill="#5EEAD4" opacity=".8" />
-          <circle cx="160" cy="34" r="2.6" fill="#5EEAD4" opacity=".7" />
-          <circle cx="170" cy="76" r="2.6" fill="#FFC83D" opacity=".7" />
+          <path d="M100 52V34" stroke="var(--blue)" strokeWidth="6" strokeLinecap="round" />
+          <circle cx="100" cy="27" r="8" fill={GLOW} stroke="var(--blue)" strokeWidth="3" />
         </>
       )}
-      <circle cx="78" cy="40" r="15" fill={c.hat} stroke={c.hatLine} strokeWidth="2" />
-      <circle cx="102" cy="34" r="18" fill={c.hat} stroke={c.hatLine} strokeWidth="2" />
-      <circle cx="126" cy="40" r="15" fill={c.hat} stroke={c.hatLine} strokeWidth="2" />
-      <rect x="66" y="40" width="72" height="15" rx="7.5" fill={c.hat} stroke={c.hatLine} strokeWidth="2" />
-      <circle cx="102" cy="106" r="52" fill={c.body} stroke={c.rim} strokeWidth={rimW} />
-      {mood === "delighted" ? (
-        <>
-          <path d="M 74 100 Q 84 88 94 100" stroke={c.smile} strokeWidth="6" fill="none" strokeLinecap="round" />
-          <path d="M 110 100 Q 120 88 130 100" stroke={c.smile} strokeWidth="6" fill="none" strokeLinecap="round" />
-        </>
-      ) : mood === "asleep" ? (
-        <>
-          <path d="M 74 97 Q 83 106 92 97" stroke={c.smile} strokeWidth="5" fill="none" strokeLinecap="round" />
-          <path d="M 110 97 Q 119 106 128 97" stroke={c.smile} strokeWidth="5" fill="none" strokeLinecap="round" />
-          <g className="berry-zz" stroke={c.smile} fill="none" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M 147 60 h 14 l -14 14 h 14" strokeWidth="4" />
-            <path d="M 168 42 h 9 l -9 9 h 9" strokeWidth="3" />
-          </g>
-        </>
-      ) : (
-        <>
-          <rect className="beye" x="76" y="86" width="14" height="22" rx="7" fill={c.eye} />
-          <rect className="beye" x="110" y="86" width="14" height="22" rx="7" fill={c.eye} />
-          {c.spark !== "none" && (
-            <>
-              <circle cx="80.5" cy="91.5" r="3.4" fill={c.spark} />
-              <circle cx="114.5" cy="91.5" r="3.4" fill={c.spark} />
-            </>
-          )}
-        </>
+      <circle cx="30" cy="124" r="12" fill={HAND} />
+      <circle cx="170" cy="124" r="12" fill={HAND} />
+      <rect x="40" y="50" width="120" height="122" rx="56" fill="var(--blue)" />
+      {gear === "chef" && (
+        <g fill="#FFFFFF" stroke="var(--edge)" strokeWidth="2.5">
+          <circle cx="78" cy="36" r="15" />
+          <circle cx="122" cy="36" r="15" />
+          <circle cx="100" cy="28" r="18" />
+          <rect x="68" y="38" width="64" height="20" rx="7" />
+        </g>
       )}
-      <circle cx="64" cy="116" r="6.5" fill={c.cheek} />
-      <circle cx="140" cy="116" r="6.5" fill={c.cheek} />
-      <path d="M 88 118 Q 102 130 116 118" stroke={c.smile} strokeWidth="5" fill="none" strokeLinecap="round" />
-      <rect x="76" y="134" width="52" height="34" rx="12" fill={c.screen}
-        stroke={c.rim} strokeWidth={c.rim === "none" ? 0 : 1.5} />
-      <path d="M 92 152 h 20 a 3 3 0 0 1 3 3 v 4 a 6 6 0 0 1 -6 6 h -14 a 6 6 0 0 1 -6 -6 v -4 a 3 3 0 0 1 3 -3 z" fill={c.pot} />
-      <path d="M 97 148 q -2 -4 1 -6 M 105 148 q -2 -4 1 -6" stroke={c.pot} strokeWidth="2" fill="none" strokeLinecap="round" />
-      <circle cx="44" cy="112" r="11" fill={c.mitt} />
-      <circle cx="160" cy="112" r="11" fill={c.mitt} />
-      <ellipse cx="102" cy="172" rx="34" ry="7" fill={c.glow} opacity=".4" />
-      <ellipse cx="102" cy="170" rx="22" ry="5" fill={c.glow} opacity=".65" />
+      <rect x="56" y="78" width="88" height="54" rx="27" fill={VISOR} />
+      <Face mood={mood} />
+      <circle cx="100" cy="152" r="9" fill={VISOR} stroke={GLOW} strokeWidth="2.5" />
+      <circle cx="97" cy="149" r="2.2" fill={GLOW} />
     </svg>
   );
 }
 
-export function BerryAvatar({ variant = "day", mood = "default", size = 38 }) {
+export function BerryAvatar({ mood = "default", gear = "none" }) {
   return (
-    <span className="avatar" style={{ width: size, height: size }}>
-      <Berry variant={variant} mood={mood} size={size * 0.92} />
+    <span className="avatar">
+      <Berry mood={mood} gear={gear} size={30} />
     </span>
   );
 }

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Berry, the LifeLens mascot, on black. Rasterised into frontend/public/icons. -->
+  <rect width="512" height="512" rx="0" fill="#000000"/>
+  <g transform="translate(106 110) scale(1.5)">
+    <ellipse cx="100" cy="187" rx="38" ry="6" fill="#2B5CFF" opacity=".35"/>
+    <path d="M100 52V34" stroke="#2B5CFF" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="100" cy="27" r="8" fill="#C7D8FF" stroke="#2B5CFF" stroke-width="3"/>
+    <circle cx="30" cy="124" r="12" fill="#5C82FF"/><circle cx="170" cy="124" r="12" fill="#5C82FF"/>
+    <rect x="40" y="50" width="120" height="122" rx="56" fill="#2B5CFF"/>
+    <rect x="56" y="78" width="88" height="54" rx="27" fill="#05070D"/>
+    <rect x="77" y="92" width="12" height="24" rx="6" fill="#C7D8FF"/><rect x="111" y="92" width="12" height="24" rx="6" fill="#C7D8FF"/>
+    <path d="M92 122q8 5 16 0" stroke="#C7D8FF" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <circle cx="100" cy="152" r="9" fill="#05070D" stroke="#C7D8FF" stroke-width="2.5"/><circle cx="97" cy="149" r="2.2" fill="#C7D8FF"/>
+  </g>
+</svg>
