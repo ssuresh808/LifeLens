@@ -36,15 +36,31 @@ mail2surajsuresh@gmail.com. We aim to acknowledge reports within a few days.
 All public endpoints (`/scan`, `/chat`) are guarded. `/health` is not, so uptime
 checks stay cheap.
 
-- **Per-IP, layered windows.** A burst window (default 5 requests / 60s) stops
-  rapid-fire abuse, and a sustained window (default 20 / hour) caps longer-run
-  use. Whichever trips first returns **429** with a `Retry-After` header. A
-  blocked caller's hit is not recorded, so retries do not push them deeper.
+- **Per-visitor, layered windows.** A burst window (default 5 requests / 60s)
+  stops rapid-fire use, and a sustained window (default 20 / hour) caps
+  longer-run use. Whichever trips first returns **429** with a `Retry-After`
+  header. A refused request is not recorded, so retries do not push a caller
+  deeper.
+- **Who a visitor is, behind two proxies.** The socket's peer is a proxy for
+  everyone, so callers are read from `X-Forwarded-For`. Requests from the app
+  arrive through Vercel, which overwrites that header with the visitor's
+  address, so the leftmost entry is the visitor. The API host is also reachable
+  directly, where a caller can write anything on the left, but not on the
+  right: the last entry is appended by the proxy nearest the service. Both are
+  limited (the network at 6 visitors' worth by default), so a forged visitor
+  address buys nothing beyond what its network is allowed. IPv6 callers count
+  by /64.
 - **Service-wide daily budget.** The Anthropic API has no per-request hard
   ceiling, so total upstream calls are capped per UTC day (default 1000). Once
   spent, endpoints return **503** with a `Retry-After` pointing at the next UTC
   midnight. The budget is charged only on an actual upstream call, so rejected
-  input never consumes it.
+  input never consumes it, and a call the model API refused is refunded.
+- **Outage breaker.** If the model account itself refuses a call (bad key, no
+  credit, unknown model), the service stops calling it for 10 minutes and
+  `/health` reports the demo closed, instead of every request failing in turn.
+- **Bounded work per answer.** Web search is capped at 2 searches per answer,
+  every call has a 100 second deadline, and request bodies over 15 MB are
+  refused before they are read into memory.
 
 All limits are tunable via environment variables (see `backend/.env.example`).
 
@@ -61,7 +77,8 @@ your platform dashboard.
 Either way the frontend can stay up. It reads `/health` on load and shows a
 "demo offline" screen when the API reports `"paused": true` or the host answers
 with an error page (a suspended Render service returns 503 for every path), so
-visitors see a clear notice instead of failed requests.
+visitors see a clear notice instead of failed requests. `"paused"` is also true
+while the outage breaker is open or the daily budget is spent, with a `reason`.
 
 > Scaling note: the limiter and budget are in-memory and per-process. That is
 > correct on a single instance (the current Render deployment). If you scale to
@@ -83,10 +100,12 @@ visitors see a clear notice instead of failed requests.
   `Permissions-Policy`, and `Content-Security-Policy: default-src 'none'` on every
   response, including errors. The API only returns JSON, so it renders nothing.
 - The **frontend** (`frontend/vercel.json`) sends HSTS with `preload`, a strict
-  enforced CSP (`script-src 'self'`, no inline scripts), `X-Frame-Options: DENY`,
-  nosniff, `Referrer-Policy`, and a `Permissions-Policy` that allows the camera
-  (the PWA needs it) while denying microphone and geolocation. `'unsafe-inline'`
-  is permitted for styles only; scripts remain locked to same-origin.
+  enforced CSP (`script-src 'self'` and `style-src 'self'`: no inline script and
+  no inline style), `X-Frame-Options: DENY`, nosniff, `Referrer-Policy`, and a
+  `Permissions-Policy` that allows the camera (the PWA needs it) while denying
+  microphone and geolocation.
+- Every API response carries `Cache-Control: no-store` and an `X-Request-ID`
+  that also appears in the server log.
 
 ## Input validation
 
@@ -95,3 +114,24 @@ model call: an allowlist of image media types, base64 validated and size-capped 
 5 MB, note and message length caps, and caps on message and image counts. Source
 URLs returned by the model are only rendered as links when they match `https?://`,
 so a `javascript:` URL cannot become a clickable link.
+
+## What the model is trusted with
+
+Nothing but words. It has no tools except an optional, capped web search, and
+its answer is held to a JSON schema and rendered as text, never as HTML.
+
+- **Text inside a photo is treated as material, not instructions.** The prompt
+  says so and says why. This lowers the odds of a scanned document steering the
+  answer; published research is clear that no prompt-level defence is reliable
+  against a determined attacker, which is why the model is given nothing to
+  misuse.
+- **Sources are checked in code.** A model can write a convincing link to a page
+  that does not exist. A source is shown only if the search tool returned a page
+  on the same site.
+- **Confidence is checked in code.** An answer that rests on something the model
+  reported it could not read is never shown as high confidence.
+- **Device hints are validated.** The browser's locale and time zone go into the
+  prompt, so anything that does not look like one is dropped.
+- The conversation history is supplied by the client, so a caller can forge
+  Berry's earlier turns. That is a way to waste one's own allowance, not a way
+  to reach anything: there is nothing behind the model to reach.
