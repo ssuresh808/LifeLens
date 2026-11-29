@@ -1,5 +1,6 @@
 -r requirements.txt
 pytest>=8.0
+httpx>=0.27  # FastAPI's test client
 # Held to one minor line on purpose. Ruff widens its default rule set between
 # minors, and 0.16 turned CI red with no code change. Bump it deliberately,
 # together with the fixes the new rules ask for.

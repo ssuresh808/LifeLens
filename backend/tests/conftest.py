@@ -1,17 +1,15 @@
-"""Shared fixtures. Reset rate-limit and budget state so each test is isolated."""
+"""Shared fixtures. Every test starts with clean limits and no model client."""
 
 import pytest
 
-from app import main
+from app import llm
+from app.limits import limits
 
 
 @pytest.fixture(autouse=True)
-def _reset_limiter_state():
-    """Every test starts with a clean per-IP history and daily budget."""
-    main._hits.clear()
-    if hasattr(main, "_daily"):
-        main._daily.clear()
+def _clean_state(monkeypatch):
+    limits.reset()
+    monkeypatch.setattr(llm, "_client", None)
+    monkeypatch.setattr(llm, "_fallbacks_ok", True)
     yield
-    main._hits.clear()
-    if hasattr(main, "_daily"):
-        main._daily.clear()
+    limits.reset()
